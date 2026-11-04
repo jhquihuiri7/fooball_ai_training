@@ -56,6 +56,8 @@ case $DATASET in
 esac
 
 pod_py() { "$PYTHON" "$RAIZ/tools/runpod_pod.py" "$@"; }
+# shellcheck source=tools/_repos.sh
+source "$RAIZ/tools/_repos.sh"
 
 api() {
     # $1 método, $2 ruta, $3 cuerpo (opcional). El JSON de la respuesta por stdout.
@@ -65,27 +67,6 @@ api() {
     fi
     curl "${argumentos[@]}"
 }
-
-# --------------------------------------------------------------------------- #
-# Lo que se sube: este repo al commit y football-ai al commit que fija pyproject
-# --------------------------------------------------------------------------- #
-COMMIT=$(git rev-parse HEAD)
-aviso "== training: $(git rev-parse --abbrev-ref HEAD) $(git log -1 --format='%h %s' | cut -c1-60) =="
-SIN_COMMIT=$(git status --porcelain | wc -l | tr -d ' ')
-if [ "$SIN_COMMIT" -gt 0 ]; then
-    aviso "   AVISO: $SIN_COMMIT ficheros sin commitear NO se suben: el pod va al último commit"
-fi
-
-REFERENCIA=$(pod_py referencia pyproject.toml) || morir "no se pudo leer la referencia de pyproject.toml"
-URL_REF=${REFERENCIA% *}
-REV_REF=${REFERENCIA#* }
-FAI_REF_REPO=${FAI_REF_REPO:-$RAIZ/../football-ai}
-git -C "$FAI_REF_REPO" cat-file -e "${REV_REF}^{commit}" 2>/dev/null ||
-    morir "$FAI_REF_REPO no tiene el commit ${REV_REF:0:7} que fija pyproject.toml: haz git fetch ahí"
-# Una rama que lo contenga: un bundle se hace de referencias, no de un sha suelto.
-RAMA_REF=$(git -C "$FAI_REF_REPO" for-each-ref --count=1 --contains "$REV_REF" \
-    --format='%(refname)' refs/heads refs/remotes)
-[ -n "$RAMA_REF" ] || morir "ninguna rama de $FAI_REF_REPO contiene ${REV_REF:0:7}"
 
 TEMPORAL=""
 CREADO=""
@@ -104,9 +85,9 @@ al_salir() {
 }
 trap al_salir EXIT
 
+# Lo que se sube: este repo al commit y football-ai al commit que fija pyproject.toml.
 TEMPORAL=$(mktemp -d)
-git bundle create -q "$TEMPORAL/training.bundle" HEAD
-git -C "$FAI_REF_REPO" bundle create -q "$TEMPORAL/football-ai.bundle" "$RAMA_REF"
+empaquetar_repos "$TEMPORAL"
 
 # --------------------------------------------------------------------------- #
 # El pod

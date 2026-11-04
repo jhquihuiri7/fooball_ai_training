@@ -102,7 +102,14 @@ uv run python tools/fetch_coco_person.py      # ~10 GB en datasets/coco2017/
 uv run python tools/train_centernet.py --out runs/centernet-coco --hours 12.5   # reanudable
 ```
 
-Un pod de RunPod listo para entrenar, desde tu máquina y con un solo comando (ML-04,
+Un entrenamiento en Vertex AI, con una GPU, desde tu máquina (ML-59, `docs/DATOS.md`; pide
+FAI_GCS_BUCKET, FAI_VERTEX_REGION y FAI_VERTEX_SA, y la sesión de `gcloud auth login`):
+
+```bash
+bash tools/vertex.sh [--gpu l4|a100] <nombre> [datasets/<nombre>/<version>] -- '<orden>'
+```
+
+La alternativa, un pod de RunPod listo para entrenar, desde tu máquina y con un solo comando (ML-04,
 `docs/DATOS.md`; pide RUNPOD_API_KEY, FAI_GCS_BUCKET y GOOGLE_APPLICATION_CREDENTIALS):
 
 ```bash

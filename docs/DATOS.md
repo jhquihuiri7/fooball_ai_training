@@ -1,9 +1,10 @@
-# Los datos de la campaña: GCS (ML-04, ADR 0002 §3)
+# Los datos de la campaña: GCS (ML-04, ML-59, ADR 0002 §3)
 
 Todo lo que pesa vive en un bucket de GCS. El nombre llega por `FAI_GCS_BUCKET` y las
 credenciales por `GOOGLE_APPLICATION_CREDENTIALS`; ninguno de los dos se escribe en un
-log, un fichero del repo ni un commit. La envoltura es `ftrain/storage.py` (con
-`dry_run` para ensayar sin gastar) y el arranque de un pod, `tools/runpod_bootstrap.sh`.
+log, un fichero del repo ni un commit. En un trabajo de Vertex AI no hay clave: manda la
+cuenta de servicio del trabajo. La envoltura es `ftrain/storage.py` (con `dry_run` para
+ensayar sin gastar), y el arranque de un trabajo o de un pod, `tools/runpod_bootstrap.sh`.
 
 ## El árbol del bucket
 
@@ -13,10 +14,11 @@ gs://$FAI_GCS_BUCKET/
   nv12/<partido>/<lado>/       # los volcados crudos de IOS-15, para ML-18
   frames/<version>/            # fotogramas extraídos (ML-07), una versión por corte
   labels/<version>/            # anotaciones exportadas de CVAT (ML-08)
-  datasets/<nombre>/<version>/ # datasets armados: lo que baja un pod para entrenar
+  datasets/<nombre>/<version>/ # datasets armados: lo que baja un trabajo para entrenar
   models/<nombre>/<version>/   # los cuatro artefactos de cada export (ADR 0002)
   golden/<nombre>/<version>/   # bundles dorados de paridad
   runs/<fecha>-<nombre>/       # salidas de entrenamientos: logs, curvas, checkpoints
+    codigo/                    #   los dos `git bundle` con los que corrió (ML-59)
 ```
 
 `<partido>` es el `match_id` del manifiesto de grabación (ML-06): `m_20260703_2030_a1b2`.
@@ -31,7 +33,42 @@ gs://$FAI_GCS_BUCKET/
 - **Nada de URLs firmadas en documentos**: el acceso es por cuenta de servicio, y la
   clave solo existe en la variable de entorno de quien la usa.
 
-## El arranque de un pod (RunPod)
+## Un trabajo de Vertex AI (ML-59, la vía para entrenar)
+
+Un solo comando, desde tu máquina y en la raíz de este repo (en Windows, desde Git Bash):
+
+```bash
+gcloud auth login                                    # una vez
+export FAI_GCS_BUCKET=<bucket>
+export FAI_VERTEX_REGION=<la región del bucket>      # p. ej. us-central1
+export FAI_VERTEX_SA=<cuenta>@<proyecto>.iam.gserviceaccount.com
+bash tools/vertex.sh [--gpu l4|a100] <nombre> [datasets/<nombre>/<version>] -- '<orden>'
+```
+
+`tools/vertex.sh` sube los dos repos como `git bundle`, igual que el pod, a
+`runs/<fecha>-<nombre>/codigo/`, y crea un trabajo personalizado con una GPU: L4
+(`g2-standard-8`) por defecto, o A100 de 40 GB (`a2-highgpu-1g`) si no cabe. El trabajo corre
+`tools/runpod_bootstrap.sh`, que baja los bundles, monta el entorno y el dataset, y después
+la orden. La orden va entre comillas simples porque se expande en el trabajo: ahí existen
+`$FAI_RUN_DIR` y `$FAI_DATASET_DIR`. Al terminar, salga bien o mal, `FAI_RUN_DIR` sube a
+`runs/<fecha>-<nombre>/` con el log de la orden. El trabajo se apaga solo, y como mucho a las
+`FAI_VERTEX_HORAS` (24 por defecto).
+
+Lo que hay que preparar una vez, en el proyecto de GCP:
+- **La cuota.** En la consola, IAM y administración → Cuotas, se buscan las de entrenamiento
+  personalizado de Vertex AI para la GPU (se llaman como «Custom model training Nvidia L4 GPUs
+  per region», y su par de A100) y se pide al menos 1 en la región del bucket. Es aparte de la de Compute Engine
+  y de partida suele ser 0: hasta que llegue, se entrena en RunPod.
+- **La cuenta de servicio del trabajo** (`FAI_VERTEX_SA`), con `roles/storage.objectAdmin`
+  solo sobre el bucket. No tiene clave: el trabajo la usa por dentro, y el arranque se lo dice
+  a `ftrain.storage` con `FAI_GCS_AMBIENT_CREDENTIALS=1`.
+- **Quien lanza**, con `roles/aiplatform.user` en el proyecto y `roles/iam.serviceAccountUser`
+  sobre esa cuenta, y permiso de escritura en `runs/` del bucket.
+
+Si el bucket está en otra región que el trabajo, `vertex.sh` avisa: cada dataset pagaría la
+salida entre regiones.
+
+## El arranque de un pod (RunPod, la alternativa)
 
 Un solo comando, desde tu máquina y en la raíz de este repo (en Windows, desde Git Bash):
 

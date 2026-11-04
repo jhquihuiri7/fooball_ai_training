@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from ftrain.storage import BUCKET_ENV, CREDENTIALS_ENV, Storage, StorageError, sha256_of
+from ftrain.storage import (
+    AMBIENT_ENV,
+    BUCKET_ENV,
+    CREDENTIALS_ENV,
+    Storage,
+    StorageError,
+    sha256_of,
+)
 
 ENTORNO = {BUCKET_ENV: "fai-campania", CREDENTIALS_ENV: "/ruta/secreta/clave.json"}
 
@@ -37,6 +44,18 @@ def test_sin_bucket_falla_con_mensaje_claro():
 def test_sin_credenciales_falla_nombrando_la_variable():
     with pytest.raises(StorageError, match=CREDENTIALS_ENV):
         Storage(environ={BUCKET_ENV: "fai-campania"})
+
+
+def test_en_vertex_valen_las_credenciales_del_entorno_sin_clave():
+    """ML-59: el arranque exporta AMBIENT_ENV=1 cuando el trabajo usa su cuenta de servicio."""
+    almacen = Storage(environ={BUCKET_ENV: "fai-campania", AMBIENT_ENV: "1"}, dry_run=True)
+
+    assert almacen.exists("datasets/jugadores/v1/a.json") is False
+    assert almacen.commands == [
+        ["gcloud", "storage", "ls", "gs://fai-campania/datasets/jugadores/v1/a.json"]
+    ]
+    with pytest.raises(StorageError, match=AMBIENT_ENV):
+        Storage(environ={BUCKET_ENV: "fai-campania", AMBIENT_ENV: "0"})
 
 
 def test_el_dry_run_planifica_las_ordenes_exactas(tmp_path):

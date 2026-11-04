@@ -9,7 +9,9 @@ El runner es inyectable y hay `dry_run` a propósito: los tests comprueban las �
 exactas sin tocar la red, y una campaña se puede ensayar antes de gastar ancho de
 banda. El bucket sale de `FAI_GCS_BUCKET` y las credenciales de
 `GOOGLE_APPLICATION_CREDENTIALS`; de esa variable solo se comprueba que exista:
-su valor —la ruta de la clave— no aparece en órdenes, errores ni logs.
+su valor —la ruta de la clave— no aparece en órdenes, errores ni logs. En un trabajo de
+Vertex AI no hay clave (ML-59): gcloud usa la cuenta del trabajo, y el arranque lo dice con
+`FAI_GCS_AMBIENT_CREDENTIALS=1` después de comprobar que llega al bucket.
 """
 
 from __future__ import annotations
@@ -23,13 +25,28 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-__all__ = ["BUCKET_ENV", "CREDENTIALS_ENV", "Storage", "StorageError", "sha256_of"]
+__all__ = [
+    "AMBIENT_ENV",
+    "BUCKET_ENV",
+    "CREDENTIALS_ENV",
+    "Storage",
+    "StorageError",
+    "sha256_of",
+]
 
 BUCKET_ENV: Final = "FAI_GCS_BUCKET"
 """Variable de entorno con el nombre del bucket, sin el prefijo `gs://`."""
 
 CREDENTIALS_ENV: Final = "GOOGLE_APPLICATION_CREDENTIALS"
 """Variable con la RUTA de la clave de servicio. Solo se comprueba su presencia."""
+
+AMBIENT_ENV: Final = "FAI_GCS_AMBIENT_CREDENTIALS"
+"""Con «1», sin clave: gcloud usa las credenciales del entorno, las de la cuenta de servicio
+de un trabajo de Vertex AI (ML-59). La exporta `tools/runpod_bootstrap.sh` cuando no le llega
+clave y ya ha comprobado el acceso al bucket."""
+
+_AMBIENT_ON: Final = "1"
+"""El único valor de `AMBIENT_ENV` que activa las credenciales del entorno."""
 
 _HASH_CHUNK_BYTES: Final = 1 << 20
 """Trozo con el que se lee un fichero para su sha256: 1 MiB, como en la referencia."""
@@ -79,10 +96,11 @@ class Storage:
                 f"Exporta {BUCKET_ENV}=<bucket> (sin gs://)"
             )
             raise StorageError(msg)
-        if CREDENTIALS_ENV not in entorno:
+        if CREDENTIALS_ENV not in entorno and entorno.get(AMBIENT_ENV) != _AMBIENT_ON:
             msg = (
                 f"falta {CREDENTIALS_ENV}: gcloud necesita la clave de servicio. "
-                "Solo se comprueba que la variable exista; su valor no se toca"
+                "Solo se comprueba que la variable exista; su valor no se toca. En un "
+                f"trabajo de Vertex AI, sin clave, la pone el arranque: {AMBIENT_ENV}=1"
             )
             raise StorageError(msg)
         self._bucket = nombre.removeprefix("gs://").strip("/")

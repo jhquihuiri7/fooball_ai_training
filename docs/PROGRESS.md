@@ -13,7 +13,7 @@ aquí. Las que no llevan marca están ⬜.
 
 | EPIC | Qué | Tareas |
 |---|---|---|
-| ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 |
+| ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 🚧 |
 | ML-E2 | Campaña de datos: grabación, ingesta, extracción y anotación | ML-06 ✅ · ML-07 ✅ · ML-08 · ML-17 · ML-18 · ML-19 ✅ · ML-20 · ML-21 ✅ · ML-22 ✅ · ML-23 · ML-58 |
 | ML-E3 | Autoanotación con maestro y players-v1 | ML-24 · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 · ML-30 · ML-31 |
 | ML-E4 | Jugadores: D-FINE-N a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-32 · ML-33 · ML-34 · ML-35 |
@@ -36,6 +36,66 @@ aquí. Las que no llevan marca están ⬜.
 | T6 | Verificación numérica torch vs onnxruntime (< 1e-3) | ✅ **9,54e-06** |
 
 ---
+
+## 2026-11-04 · ML-59 — el lanzador de Vertex AI · 🚧 falta la pasada con GPU (espera la cuota)
+
+**Hecho**
+- `tools/vertex.sh`, el comando local: `[--gpu l4|a100] <nombre> [dataset] -- '<orden>'`.
+  - Sube los dos repos en `git bundle` a `runs/<fecha>-<nombre>/codigo/`.
+  - Avisa si el bucket está en otra región que el trabajo.
+  - Crea el trabajo con `gcloud ai custom-jobs create --config` e imprime cómo seguir sus logs
+    y cómo cancelarlo.
+- `tools/vertex_job.py`, el `CustomJobSpec` con la biblioteca estándar:
+  - l4 → `g2-standard-8` + `NVIDIA_L4`, y a100 → `a2-highgpu-1g` + `NVIDIA_TESLA_A100`;
+  - 200 GB de disco y tope de 24 h (`FAI_VERTEX_HORAS`, hasta 168);
+  - la cuenta de servicio, y el arranque dentro del pedido sin CR;
+  - la imagen `pytorch-gpu.2-4.py310` de Vertex, fijada por el digest que tenía `latest` el
+    2026-11-04, leído del registro. Su torch no se usa: `uv sync` pone el del lock.
+- `tools/_repos.sh`: el empaquetado de los dos repos, sacado de `runpod.sh`, que ahora lo
+  carga. Así los dos lanzadores lo hacen igual.
+- `tools/runpod_bootstrap.sh`, generalizado para las dos vías:
+  - las credenciales van primero, con o sin clave; sin clave exporta
+    `FAI_GCS_AMBIENT_CREDENTIALS=1` después de comprobar el acceso al bucket;
+  - las fuentes pueden estar en `gs://`, y `FAI_WORKDIR` es configurable;
+  - acepta una orden detrás de `--`: corre en el repo con `FAI_RUN_DIR` y `FAI_DATASET_DIR`,
+    deja su log en `orden.log` y, con `FAI_RUN_URI`, sube la salida salga bien o mal;
+  - instala git si falta y no avisa por la HEAD suelta del clon.
+- `ftrain/storage.py` acepta `FAI_GCS_AMBIENT_CREDENTIALS=1` en lugar de la clave.
+- `docs/DATOS.md` («Un trabajo de Vertex AI»: la cuota, la cuenta y los permisos) y
+  `CLAUDE.md` §4.
+
+**Tests**: `tests/test_vertex.py` (20):
+- el pedido por GPU, la imagen con digest, el arranque sin CR y los argumentos;
+- el código por GCS, y que no entra ninguna clave;
+- las validaciones, el id en UTC y `main`;
+- que `vertex.sh` no lee la clave, `bash -n` de los scripts nuevos, y que el arranque rechaza
+  lo que sobra antes de tocar nada.
+
+`tests/test_storage.py` suma uno (credenciales del entorno). `tests/test_runpod.py` sigue
+igual y en verde.
+
+**Ejecutado aquí (Windows)**: ruff ✅ · ruff format ✅ · pytest 298 passed, 11 skipped,
+2 errors. Los dos errores son los de `test_dfine_wrapper.py` de siempre: calflops importa
+`transformers`, que falta en este venv. No son de este cambio.
+
+**Ensayado aquí, con un `gcloud` y un `uv` falsos** (Git Bash):
+- `vertex.sh` hace las tres órdenes esperadas (ubicación del bucket, subida de los bundles y
+  creación del trabajo) y escribe el pedido de una L4 con su cuenta.
+- El arranque con un bucket local, sin clave y con una orden que sale con 3:
+  - baja los bundles de `gs://`, deja el repo al commit y sirve football-ai con `insteadOf`;
+  - baja el dataset, exporta las credenciales del entorno y corre la orden en el repo;
+  - sale con 3 y aun así sube `orden.log` y la salida a `runs/`.
+
+**No ejecutado**: Vertex de verdad. Para el ✅ falta, con la cuota de L4 en la región del bucket:
+`bash tools/vertex.sh prueba -- 'uv run python -c "import torch; assert torch.cuda.is_available()"'`.
+Su salida se anota aquí, junto con el precio por hora de L4 y A100 en Vertex frente a la
+RTX 4090 de RunPod, sacado de las calculadoras.
+
+**Riesgos de esa pasada**:
+- el controlador de la máquina tiene que valer para el CUDA del torch 2.14 del lock (el aviso
+  es `cuda False`, y lo mismo vale para el pod);
+- `--format 'value(name)'` puede no devolver el nombre del trabajo: entonces `vertex.sh` dice
+  que se busque por `fai-<ejecución>` en la consola.
 
 ## 2026-11-04 · ADR 0002 §3 enmendado: se entrena en Vertex AI (abre ML-59) · ✅ el ADR, ⬜ la tarea
 
