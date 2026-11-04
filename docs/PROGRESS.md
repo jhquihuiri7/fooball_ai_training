@@ -16,7 +16,7 @@ aquí. Las que no llevan marca están ⬜.
 | ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 🚧 |
 | ML-E2 | Campaña de datos: grabación, ingesta, extracción y anotación | ML-06 ✅ · ML-07 ✅ · ML-08 · ML-17 · ML-18 · ML-19 ✅ · ML-20 · ML-21 ✅ · ML-22 ✅ · ML-23 · ML-58 |
 | ML-E3 | Autoanotación con maestro y players-v1 | ML-24 · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 · ML-30 · ML-31 |
-| ML-E4 | Jugadores: D-FINE-N a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-60 · ML-32 · ML-33 · ML-34 · ML-35 |
+| ML-E4 | Jugadores: D-FINE-N a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 · ML-35 |
 | ML-E5 | Balón: heatmap ROI-lite de 3 frames en gris | ML-14 ✅ · ML-36 ✅ · ML-37 · ML-38 · ML-39 · ML-40 · ML-41 · ML-42 |
 | ML-E6 | Export a Core ML y validación | ML-09 · ML-10 · ML-11 · ML-12 · ML-13 · ML-43 · ML-45 |
 | ML-E7 | Spikes de modelo en el iPhone 17 | SPK-50 · SPK-51 · SPK-52 · SPK-53 🚧 · SPK-54 · SPK-56 |
@@ -36,6 +36,72 @@ aquí. Las que no llevan marca están ⬜.
 | T6 | Verificación numérica torch vs onnxruntime (< 1e-3) | ✅ **9,54e-06** |
 
 ---
+
+## 2026-11-04 · ML-60 — pseudoetiquetas de rfdetr-small para players-v0 · 🚧 falta la pasada sobre un partido propio
+
+El ADR 0037 del repo de detección, pedido por el propietario: el v0 de jugadores se entrena con
+las detecciones de `rfdetr-small`, sin CVAT ni maestro.
+
+**Hecho**
+- `ftrain/players/pseudolabel.py`, el núcleo, en numpy y sin onnxruntime:
+  - tesela cada frame a tres escalas (`PSEUDO_SCALES` = 1; 0,5; 0,25) con teselas de 512 y el
+    solape de ML-24, y voltea cada tesela como TTA;
+  - decodifica como `PlayerDetector` del pod (sigmoid, argmax y umbral), con `sigmoid` y
+    `decode_boxes_to_corners` de la referencia;
+  - descarta las cajas cortadas por un borde interior de su tesela, el balón y la quinta clase;
+  - funde por clase con `fuse` y guarda las de confianza ≥0,25 con fuente `auto`;
+  - `is_target` dice qué es objetivo (≥0,5) y qué va a la zona ignorada; lo usará ML-32;
+  - `report` da frames, aceptadas e ignoradas por partido y clase, y por banda si se le pasa
+    cómo sacarla.
+- `tools/pseudolabel.py`, la herramienta:
+  - el adaptador de onnxruntime, con el preproceso de la ficha;
+  - se niega si el sha del modelo no es el de la ficha;
+  - escribe `labels.json` (el COCO canónico de ML-22) e `informe.json`.
+- Constantes en `ftrain/constants.py`, con sha, clases, entrada, media y desviación de la
+  ficha. Un test las compara con `registry.yaml` cuando la copia de football-ai está al lado.
+
+**Dos decisiones de implementación**, anotadas en el ADR 0037:
+- **Las tres escalas.** rfdetr-small aprendió jugadores de 45-109 px, y en el 4K nativo uno
+  cercano pasa de 300 px y no cabe en una tesela de 512. A 1 se ven los lejanos y a 0,5 y 0,25
+  los cercanos. Cuesta 1 + 1/4 + 1/16 de la pasada nativa.
+- **La regla del borde interior.** Sin ella, una caja cortada por la tesela sobrevive a la
+  fusión como segunda caja, porque su IoU con la entera queda por debajo de 0,6.
+
+**Tests**: `tests/test_pseudolabel.py` (11). Usan un detector falso que encierra los
+rectángulos blancos de cada tesela y cubren:
+- un jugador partido por dos teselas sale entero y una sola vez;
+- uno más alto que la tesela solo lo ven las escalas menores;
+- el balón y la quinta clase se descartan;
+- los umbrales reparten bien, y el COCO conserva la fuente y la confianza;
+- el informe, las constantes frente a la ficha y que la herramienta se niega con otro modelo.
+
+Comprobado que los tests detectan las roturas: sin la regla del borde salen 4 cajas en lugar
+de 1, y con el volteo roto salen 3 mal colocadas.
+
+**Probado con el modelo real** (`rfdetr-small.onnx` de la ficha, en la CPU de esta máquina)
+sobre un frame de `videoGP.MP4`. No es del soporte: es una panorámica de 1280×720 desde la
+grada, de noche.
+- **22 s por frame** (11 teselas × 2), unos 1 s por inferencia.
+- 33 cajas aceptadas y 30 ignoradas. Los jugadores del campo salen, también los de 10-25 px.
+- Varios jugadores reales quedan entre 0,25 y 0,5, en la zona ignorada.
+- También etiqueta como «goalkeeper» a una persona detrás de la valla y a gente del
+  banquillo. Lo de fuera del campo lo quitará el recorte de la franja (ML-20); el banquillo no.
+
+**Ejecutado aquí (Windows)**: ruff ✅ · ruff format ✅ · pytest 309 passed, 11 skipped,
+2 errors. Los dos errores son los de `test_dfine_wrapper.py` de siempre.
+
+**Qué falta para el ✅**: la pasada sobre los frames de al menos un partido propio, con su
+informe y 20 frames revisados a ojo. Necesita los partidos (ML-17), su ingesta (ML-08) y los
+frames (ML-20). Además:
+- **Hace falta `onnxruntime-gpu` para pasarla en GPU.** El entorno solo tiene `onnxruntime`,
+  que es de CPU, y los dos paquetes chocan en el mismo venv. Una franja 4K son unas 73 teselas
+  × 2 = 146 inferencias por frame: a 1 s cada una son ~2,5 min por frame en CPU, inviable para
+  miles de frames. Se decide al correrla: un grupo aparte o instalarlo en el trabajo, y se
+  anota en DEPENDENCIES.md.
+- **El modelo tiene que estar en GCS** para que lo baje un trabajo. Por ejemplo,
+  `models/rfdetr-small/v1/rfdetr-small.onnx`; la copia local es
+  `football-ai/models/onnx/rfdetr-small.onnx`.
+- **El informe por banda** espera al spec por frame de ML-20; `report` ya acepta la función.
 
 ## 2026-11-04 · ML-59 — el lanzador de Vertex AI · 🚧 falta la pasada con GPU (espera la cuota)
 

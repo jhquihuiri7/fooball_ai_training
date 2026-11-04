@@ -109,6 +109,14 @@ FAI_GCS_BUCKET, FAI_VERTEX_REGION y FAI_VERTEX_SA, y la sesión de `gcloud auth 
 bash tools/vertex.sh [--gpu l4|a100] <nombre> [datasets/<nombre>/<version>] -- '<orden>'
 ```
 
+Las pseudoetiquetas de players-v0 con rfdetr-small (ML-60, ADR 0037 del repo de detección).
+Comprueba el sha del modelo contra su ficha:
+
+```bash
+uv run python tools/pseudolabel.py --frames frames/<versión> --model rfdetr-small.onnx \
+    --out labels/players-v0/<versión> [--limit 50]
+```
+
 La alternativa, un pod de RunPod listo para entrenar, desde tu máquina y con un solo comando (ML-04,
 `docs/DATOS.md`; pide RUNPOD_API_KEY, FAI_GCS_BUCKET y GOOGLE_APPLICATION_CREDENTIALS):
 

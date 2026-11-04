@@ -364,3 +364,47 @@ lo mismo que el máximo de su vecindad de 3x3 (CenterNet, sin NMS)."""
 LETTERBOX_FILL: Final = 114
 """Gris del relleno (0-255) del letterbox y del lienzo del mosaico: el de DEIM/YOLO, el
 mismo de `tools/dfine_dap.py` (ML-16)."""
+
+# --------------------------------------------------------------------------- #
+# players-v0: pseudoetiquetas de rfdetr-small (ML-60, ADR 0037 del repo de detección)
+# --------------------------------------------------------------------------- #
+
+RFDETR_SMALL_SHA256: Final = "2433b187794122bd26087d41e475a1f0a984a9a54ef0049919e96a196d159a2c"
+"""sha256 de `rfdetr-small.onnx`, el de su ficha en `models/registry.yaml` del repo de
+detección. Ata a ESE fichero los valores de abajo: con otro, `tools/pseudolabel.py` se niega."""
+
+RFDETR_SMALL_CLASSES: Final = ("ball", "goalkeeper", "player", "referee", "unused")
+"""Las columnas de sus logits, en el orden MEDIDO de su ficha: Roboflow exporta en orden
+alfabético y la quinta no se activa nunca."""
+
+RFDETR_SMALL_INPUT_PX: Final = 512
+"""Lado de su entrada (1x3x512x512), en píxeles: es el lado de la tesela."""
+
+RFDETR_SMALL_MEAN: Final = (0.485, 0.456, 0.406)
+"""Media de ImageNet por canal RGB, sobre la imagen escalada a 0-1 (su ficha)."""
+
+RFDETR_SMALL_STD: Final = (0.229, 0.224, 0.225)
+"""Desviación de ImageNet por canal RGB, sobre la imagen escalada a 0-1 (su ficha)."""
+
+PSEUDO_MIN_SCORE: Final = 0.25
+"""Confianza mínima de una pseudoetiqueta, 0-1: por debajo no se guarda. Es la de
+`PlayerDetector` en el repo de detección (`PLAYER_CONF_THRESHOLD`)."""
+
+PSEUDO_ACCEPT_SCORE: Final = 0.5
+"""Confianza, 0-1, desde la que una pseudoetiqueta es un objetivo. Entre `PSEUDO_MIN_SCORE` y
+esta va a la zona ignorada: ni se aprende como jugador ni se castiga como fondo (ADR 0037 §2).
+Es `EVAL_SCORE_THRESHOLD`. Las dos son de partida: se recalibran con el primer test a mano."""
+
+PSEUDO_SCALES: Final = (1.0, 0.5, 0.25)
+"""Escalas, adimensionales, a las que se tesela cada frame. rfdetr-small aprendió jugadores
+de 45-109 px de alto; en el 4K nativo uno cercano pasa de 300 px y en una tesela de 512 no se
+parece a nada de lo que vio. A 1 se ven los lejanos y a 0,5 y 0,25 los cercanos. Cuesta
+1 + 1/4 + 1/16 de la pasada nativa."""
+
+PSEUDO_CONFIDENCE_DECIMALS: Final = 4
+"""Decimales de la confianza que se guarda con cada pseudoetiqueta: más es ruido en el JSON."""
+
+PSEUDO_EDGE_PX: Final = 2.0
+"""Distancia, en píxeles de la tesela, a un borde INTERIOR de la tesela por debajo de la cual
+una caja está cortada y se descarta: el solape (`TILE_OVERLAP_PX`) o una escala menor la ven
+entera. Los bordes que son borde del frame no cuentan."""
