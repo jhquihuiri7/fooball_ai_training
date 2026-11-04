@@ -58,6 +58,11 @@ detecta en el Neural Engine sobre su propia cámara. Eso cambia tres cosas:
   D-FINE-N a 1536×512 y después YOLOX-Tiny. Entonces se enmienda esta tabla.
 - **Pesos vetados:** los `*_obj365` y `*_obj2coco` de D-FINE, y los XL/2XL de RF-DETR (PML 1.0).
 - **Los eventos N3 y N4 llevan su propio ADR (el 0004).** Este solo dice cuáles son.
+- **Enmienda (2026-11-04, ADR 0037 del repo de detección): los jugadores tienen un v0.** Es la
+  misma red y el mismo export, pero entrenada con las detecciones de `rfdetr-small` sobre los
+  frames propios, sin corrección humana (ML-60). No pasa por CVAT ni por el maestro. v1, con
+  players-v1, lo sustituye cuando lo supera en un test anotado a mano. El propietario deja fuera
+  de esa decisión la licencia de `rfdetr-small`.
 
 ### 3. Dónde se trabaja
 
