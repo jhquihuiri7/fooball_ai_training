@@ -4,6 +4,8 @@
 - **Estado:** ACEPTADO. No abre decisiones nuevas: pone por escrito, para este repo, las que el
   propietario ya tomó. Son la arquitectura B (ADR 0019 de `fooball_ai_streaming`, 2026-09-28) y
   las decisiones del plan de migración (2026-09-29).
+  **§3 enmendado el 2026-11-04**, a petición del propietario: se entrena en Vertex AI y RunPod
+  queda como alternativa (ML-59).
 - **Tarea:** ML-01 del plan de migración
   (`docs/plan-dos-moviles/entrenamiento.md` del repo de detección, rama `migracion/dos-moviles`)
 - **Afecta a:** README (los tres repos, la ficha y el estado), CLAUDE.md §0-§4, las
@@ -67,6 +69,44 @@ detecta en el Neural Engine sobre su propia cámara. Eso cambia tres cosas:
 | Mac con Apple Silicon | Lo que pide Core ML: predecir en fp16, la paridad, los dorados y el banco en el iPhone. El de Alexander es el de referencia (Xcode 26.6), y se consigue un segundo para ML |
 | Colab | Solo cuadernos y pruebas pequeñas |
 | Windows | Código y tests. Los tests que necesitan `coremltools` se saltan con motivo |
+
+**Enmienda (2026-11-04, pedida por el propietario; ML-59): se entrena en Vertex AI.** Entrenar,
+el maestro y la autoanotación pasan de RunPod a **trabajos personalizados (CustomJob) de Vertex
+AI con GPU**. Las demás filas de la tabla no cambian. Los motivos:
+- **Los datos ya están en GCS.** Si el trabajo corre en la región del bucket, bajar un dataset
+  no paga salida a internet y es más rápido. Desde RunPod se paga (riesgo «Costes y caudal de
+  GCS» del plan).
+- **La clave de GCS no sale de Google.** El trabajo corre con su cuenta de servicio, sin fichero
+  JSON. Hoy esa clave viaja al pod por la tubería de ssh.
+- **El trabajo se apaga solo al acabar.** No queda ningún pod encendido que haya que acordarse
+  de borrar.
+
+Cómo:
+- **GPU, por trabajo:** L4 (24 GB, como la RTX 4090) por defecto, y A100 de 40 GB cuando no
+  quepa, previsiblemente el maestro sobre teselas de 1280. GCP no tiene RTX 4090 ni L40S.
+- **Cuota:** la de entrenamiento personalizado de Vertex, que va por región y por GPU, y que en
+  un proyecto nuevo suele ser cero. La pide el propietario en la región del bucket. Si esa
+  región no tiene la GPU, se usa la más cercana que la tenga y se paga la salida entre regiones,
+  que es menor que la salida a internet.
+- **El código viaja como en el pod:** los dos repos en `git bundle`, desde las copias locales y
+  al commit (este al último de la rama; football-ai al que fija `pyproject.toml`). Van por GCS,
+  en `runs/<fecha>-<nombre>/codigo/`, y no por ssh. Sigue sin hacer falta GitHub ni ningún
+  token.
+- **El arranque es el del pod** (`tools/runpod_bootstrap.sh`), generalizado. Sin clave usa las
+  credenciales del entorno, y la carpeta de trabajo y la caché se pueden configurar. Sin volumen
+  de red no hay caché entre trabajos: el dataset baja al disco del trabajo cada vez.
+- **Las salidas** van a `runs/<fecha>-<nombre>/` en GCS (`docs/DATOS.md`) al terminar, salga
+  bien o mal.
+- **El precio se compara antes del primer entrenamiento largo (ML-29).** La hora de GPU suele
+  costar más en Vertex que en RunPod, y a cambio no se paga la salida de GCS. La cifra va a
+  PROGRESS con ML-59.
+
+**RunPod se queda como alternativa**, y `tools/runpod.sh` no se borra. Se usa mientras no haya
+cuota, para depurar con ssh y si la comparación de precio lo pide.
+
+**Descartado: una VM de Compute Engine con GPU.** Es lo más parecido al pod (ssh y el mismo
+arranque), pero hay que apagarla a mano, y con ella vuelve el riesgo de dejarla encendida. Para
+depurar ya está RunPod.
 
 ### 4. T-DEED se congela y best.pt queda fuera
 

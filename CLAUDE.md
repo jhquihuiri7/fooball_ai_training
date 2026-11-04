@@ -69,7 +69,9 @@ fichero, un log ni un commit.
 - `uv sync` deja las herramientas; `uv sync --group train` añade torch y el resto.
 - Dónde va cada cosa (ADR 0002 §3):
   - **datos y artefactos** en GCS, con versiones inmutables y sha256 por fichero;
-  - **entrenar y autoanotar** en RunPod;
+  - **entrenar y autoanotar** en Vertex AI, como trabajos con GPU en la región del bucket
+    (enmienda del 2026-11-04, ML-59). RunPod (`tools/runpod.sh`) queda como alternativa
+    mientras no haya cuota, para depurar con ssh o si el precio lo pide;
   - **exports pesados en CPU** en Vertex AI (`tools/export_on_vm.sh`);
   - **Core ML** (predecir en fp16, paridad, dorados y banco en el iPhone) en un Mac con Apple
     Silicon;

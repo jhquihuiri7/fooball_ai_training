@@ -13,7 +13,7 @@ aquí. Las que no llevan marca están ⬜.
 
 | EPIC | Qué | Tareas |
 |---|---|---|
-| ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ |
+| ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 |
 | ML-E2 | Campaña de datos: grabación, ingesta, extracción y anotación | ML-06 ✅ · ML-07 ✅ · ML-08 · ML-17 · ML-18 · ML-19 ✅ · ML-20 · ML-21 ✅ · ML-22 ✅ · ML-23 · ML-58 |
 | ML-E3 | Autoanotación con maestro y players-v1 | ML-24 · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 · ML-30 · ML-31 |
 | ML-E4 | Jugadores: D-FINE-N a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-32 · ML-33 · ML-34 · ML-35 |
@@ -36,6 +36,20 @@ aquí. Las que no llevan marca están ⬜.
 | T6 | Verificación numérica torch vs onnxruntime (< 1e-3) | ✅ **9,54e-06** |
 
 ---
+
+## 2026-11-04 · ADR 0002 §3 enmendado: se entrena en Vertex AI (abre ML-59) · ✅ el ADR, ⬜ la tarea
+
+El propietario pidió entrenar en Vertex AI en vez de en un pod de RunPod. La enmienda va en el
+§3 del [ADR 0002](DECISIONS/0002-arquitectura-b-artefactos-y-entrenamiento.md):
+- entrenar, el maestro y la autoanotación pasan a trabajos con GPU de Vertex AI en la región
+  del bucket: L4 por defecto y A100 de 40 GB si no cabe;
+- el código viaja en `git bundle` por GCS y el arranque es el del pod, generalizado;
+- RunPod queda como alternativa y `tools/runpod.sh` no se borra.
+
+**Siguiente paso**: el propietario pide la cuota de GPU de entrenamiento personalizado de
+Vertex (L4 y A100) en la región del bucket, porque es un formulario y una espera. Mientras
+tanto, ML-59 se puede escribir y probar sin GPU. Su tarjeta está en el plan del repo de
+detección. ML-04 sigue 🚧: su pasada en un pod limpio ya solo hace falta para la alternativa.
 
 ## 2026-10-10 · ML-04 — el pod con un solo comando desde la máquina local · 🚧 falta la pasada en un pod limpio
 
