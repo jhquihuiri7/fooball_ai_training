@@ -62,7 +62,9 @@ detecta en el Neural Engine sobre su propia cámara. Eso cambia tres cosas:
   misma red y el mismo export, pero entrenada con las detecciones de `rfdetr-small` sobre los
   frames propios, sin corrección humana (ML-60). No pasa por CVAT ni por el maestro. v1, con
   players-v1, lo sustituye cuando lo supera en un test anotado a mano. El propietario deja fuera
-  de esa decisión la licencia de `rfdetr-small`.
+  de esa decisión la licencia de `rfdetr-small`. **Enmendado el mismo día:** `rfdetr-small` es el
+  maestro y no se entrena el RF-DETR-M (ML-29, ML-30 y ML-34 ✖). players-v1 son sus etiquetas
+  revisadas a mano en la zona ignorada, más las semillas.
 
 ### 3. Dónde se trabaja
 
@@ -88,7 +90,8 @@ AI con GPU**. Las demás filas de la tabla no cambian. Los motivos:
 
 Cómo:
 - **GPU, por trabajo:** L4 (24 GB, como la RTX 4090) por defecto, y A100 de 40 GB cuando no
-  quepa, previsiblemente el maestro sobre teselas de 1280. GCP no tiene RTX 4090 ni L40S.
+  quepa, previsiblemente el maestro sobre teselas de 1280. GCP no tiene RTX 4090 ni L40S. (Desde
+  el ADR 0037 no hay maestro que entrenar, así que la A100 se queda sin un uso previsto.)
 - **Cuota:** la de entrenamiento personalizado de Vertex, que va por región y por GPU, y que en
   un proyecto nuevo suele ser cero. La pide el propietario en la región del bucket. Si esa
   región no tiene la GPU, se usa la más cercana que la tenga y se paga la salida entre regiones,

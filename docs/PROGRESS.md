@@ -15,10 +15,10 @@ aquí. Las que no llevan marca están ⬜.
 |---|---|---|
 | ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 🚧 |
 | ML-E2 | Campaña de datos: grabación, ingesta, extracción y anotación | ML-06 ✅ · ML-07 ✅ · ML-08 · ML-17 · ML-18 · ML-19 ✅ · ML-20 · ML-21 ✅ · ML-22 ✅ · ML-23 · ML-58 |
-| ML-E3 | Autoanotación con maestro y players-v1 | ML-24 · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 · ML-30 · ML-31 |
-| ML-E4 | Jugadores: D-FINE-N a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 · ML-35 |
+| ML-E3 | Autoanotación (el maestro es rfdetr-small) y players-v0/v1 | ML-24 ✅ · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 ✖ · ML-30 ✖ · ML-31 |
+| ML-E4 | Jugadores: CenterNet-MNv4 a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 ✖ · ML-35 |
 | ML-E5 | Balón: heatmap ROI-lite de 3 frames en gris | ML-14 ✅ · ML-36 ✅ · ML-37 · ML-38 · ML-39 · ML-40 · ML-41 · ML-42 |
-| ML-E6 | Export a Core ML y validación | ML-09 · ML-10 · ML-11 · ML-12 · ML-13 · ML-43 · ML-45 |
+| ML-E6 | Export a Core ML y validación | ML-09 ✅ · ML-10 ✅ · ML-11 ✅ · ML-12 ✅ · ML-13 ✅ · ML-43 · ML-45 |
 | ML-E7 | Spikes de modelo en el iPhone 17 | SPK-50 · SPK-51 · SPK-52 · SPK-53 🚧 · SPK-54 · SPK-56 |
 | ML-E8 | Eventos aprendidos N3 y N4 | ML-47 ✅ · ML-48 ✅ · ML-49 · ML-50 🚧 · ML-51 ✅ · ML-52 · ML-53 · ML-54 · ML-55 · ML-57 |
 | ML-E9 | Retiradas | ML-46 ✅ (en el repo de detección) |
@@ -36,6 +36,21 @@ aquí. Las que no llevan marca están ⬜.
 | T6 | Verificación numérica torch vs onnxruntime (< 1e-3) | ✅ **9,54e-06** |
 
 ---
+
+## 2026-11-04 · ADR 0037 enmendado: rfdetr-small es el maestro · ML-29, ML-30 y ML-34 ✖
+
+El propietario lo pidió el mismo día: «usar mi modelo entrenado como maestro: él va a
+detectar en los partidos que voy a grabar y con eso entrenamos los modelos de los iPhone».
+- **No se entrena otro maestro.** ML-29 (RF-DETR-M) se cancela, ML-30 (la autoanotación) la
+  hace ML-60, y ML-34 (destilar desde el RF-DETR-M) se queda sin maestro del que destilar.
+- **ML-31 pasa a depender de ML-60** y arma dos conjuntos: players-v0, con las etiquetas sin
+  revisar, y players-v1, tras revisar a mano su zona ignorada y con las semillas de ML-28.
+- **v0 también pasa por ML-25 y ML-31**, que le faltaban al camino del ADR:
+  ML-17 → ML-08 → ML-20 → ML-25 → ML-60 → ML-31 → ML-32 → ML-33 → ML-35.
+- **Las semillas (ML-27, ML-28) siguen**: son el test anotado a mano y parte de v1.
+
+Tablero al día con sus entradas: ML-09 a ML-13 y ML-24 estaban ✅ en su entrada y sin marcar
+aquí.
 
 ## 2026-11-04 · ML-60 — pseudoetiquetas de rfdetr-small para players-v0 · 🚧 falta la pasada sobre un partido propio
 
