@@ -48,6 +48,12 @@ detectar en los partidos que voy a grabar y con eso entrenamos los modelos de lo
 - **v0 también pasa por ML-25 y ML-31**, que le faltaban al camino del ADR:
   ML-17 → ML-08 → ML-20 → ML-25 → ML-60 → ML-31 → ML-32 → ML-33 → ML-35.
 - **Las semillas (ML-27, ML-28) siguen**: son el test anotado a mano y parte de v1.
+- **El balón también** (enmienda del mismo día). ML-37 propone los candidatos con la columna
+  `ball` de rfdetr-small, a escala 1, y deja elegir a las trayectorias de ML-36. Añade una
+  bandera de pista quieta, porque rfdetr-small no tiene `distractor_ball`.
+  - En el frame de prueba de `videoGP.MP4` salieron 7 candidatos de 0,3 o más: varios balones
+    reales tirados en el campo y uno en el cielo, por encima del muro.
+  - Los de verdad miden unos 4-5 px a 1280×720.
 
 Tablero al día con sus entradas: ML-09 a ML-13 y ML-24 estaban ✅ en su entrada y sin marcar
 aquí.
