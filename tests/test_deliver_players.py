@@ -139,24 +139,21 @@ def test_se_mide_sobre_las_fotos_y_un_motor_que_ve_menos_no_pasa(medir):
     assert "torch y ONNX difieren en `size`" in fallo
 
 
-def test_el_caso_para_la_app_es_la_foto_donde_mas_acierta(medir, tmp_path):
+def test_el_caso_para_la_app_lleva_su_foto_su_cita_y_lo_que_se_ve_en_ella(medir, tmp_path):
     from tools.deliver_players import write_case  # noqa: PLC0415
 
-    # En la segunda foto (gris 2) ve a la persona; en la primera, además, se inventa otra.
-    persona, fantasma = (200, 200, 40, 100), (900, 200, 40, 100)
-
+    # Solo en la segunda foto (gris 2) hay alguien.
     def ve(muestra):
         gris = int(muestra["image"][0, 0, 0])
-        return _mapas([persona] if gris == 2 else [persona, fantasma])
+        return _mapas([(200, 200, 40, 100)] if gris == 2 else [])
 
-    write_case(medir, ve, tmp_path)
-    caso = json.loads((tmp_path / "caso.json").read_text())
-    assert caso == {"foto": "futbol-2", "cajas": [[200.0, 200.0, 240.0, 300.0, 0.9]]}
+    pedido = {"foto": "futbol-2", "autor": "Ana Núñez", "pagina": "https://fotos.example/2"}
+    write_case(medir, ve, tmp_path, pedido)
+    caso = json.loads((tmp_path / "caso.json").read_text(encoding="utf-8"))
+    assert caso == {**pedido, "cajas": [[200.0, 200.0, 240.0, 300.0, 0.9]]}
     assert (tmp_path / "caso.jpg").stat().st_size > 0
-
-    (tmp_path / "caso.json").unlink()
-    write_case(medir, lambda _: _mapas([]), tmp_path)
-    assert not (tmp_path / "caso.json").exists(), "sin aciertos no hay caso"
+    with pytest.raises(ValueError, match="unpack"):
+        write_case(medir, ve, tmp_path, {"foto": "futbol-9"})
 
 
 @pytest.mark.skipif(sys.platform == "darwin", reason="en el Mac sí se mide Core ML")
@@ -174,6 +171,7 @@ def test_sin_mac_exporta_y_mide_pero_no_deja_ficha(medir, tmp_path):
     torch.save(CenterNetMnv4().state_dict(), tmp_path / "best.pt")
     salida = tmp_path / "dist"
     orden = ["--checkpoint", str(tmp_path / "best.pt"), "--medir", str(medir), "--out", str(salida)]
+    orden += ["--caso", '{"foto": "futbol-1"}']
     assert main([*orden, "--version", "0.0.1", "--dataset", "v1"]) == 1
     informe = json.loads((salida / "informe.json").read_text())
     assert informe["no_pasa"] == ["sin un Mac no se mide Core ML"]

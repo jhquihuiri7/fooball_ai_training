@@ -3,5 +3,12 @@
   "corrida": "players-v0",
   "best_sha256": "33bcd6b3609523b0e7749866c428d6115d9a77320fd40235ddf223481b106167",
   "datos": "v1",
-  "medir_sha256": "5d85dcd58300097d16b7e16f82bdfbe3ddc71a4f0053a4b5a52fd3d73b7b89b1"
+  "medir_sha256": "5d85dcd58300097d16b7e16f82bdfbe3ddc71a4f0053a4b5a52fd3d73b7b89b1",
+  "caso": {
+    "foto": "futbol-97",
+    "autor": "Iwan Gabovitch",
+    "titulo": "Soccer Game in Phnom Penh Olympic Stadium 7",
+    "pagina": "https://www.flickr.com/photos/qubodup/14541253186",
+    "licencia": "https://creativecommons.org/licenses/by/2.0/"
+  }
 }

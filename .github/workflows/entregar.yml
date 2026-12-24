@@ -42,7 +42,8 @@ jobs:
         run: |
           uv run --frozen --group train --group apple python tools/deliver_players.py \
             --checkpoint descarga/best.pt --medir descarga/medir --out dist \
-            --version "$(jq -r .version "$ENTREGA")" --dataset "$(jq -r .datos "$ENTREGA")"
+            --version "$(jq -r .version "$ENTREGA")" --dataset "$(jq -r .datos "$ENTREGA")" \
+            --caso "$(jq -c .caso "$ENTREGA")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with: {name: entrega, path: dist, retention-days: 30}

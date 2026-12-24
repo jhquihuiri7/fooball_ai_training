@@ -6,8 +6,8 @@
 
 `--medir` es lo que deja tools/pack_eval.py. Deja en `--out` los cuatro artefactos del ADR 0002:
 `.onnx`, `.mlpackage.zip`, el bundle dorado y la ficha v2, más `informe.json`, `vista.jpg`, unas
-fotos de fútbol con lo que detecta, para mirarlo, y `caso.jpg` con `caso.json`, una foto y las cajas
-que hay que ver en ella, para la prueba de la app. Las puertas:
+fotos de fútbol con lo que detecta, para mirarlo, y `caso.jpg` con `caso.json`, una foto con su cita
+y las cajas que hay que ver en ella, para la prueba de la app. Las puertas:
 
 - ane_lint sin avisos;
 - torch y ONNX, a menos de 1e-3 en todas las fotos; donde el valor pasa de 1, relativa: `size` va
@@ -39,7 +39,6 @@ from ftrain.constants import (
     PLAYER_INPUT_H,
     PLAYER_INPUT_W,
 )
-from ftrain.eval.detection import match_image
 from ftrain.export.ane_rules import lint, load_config, ops_from_package
 from ftrain.export.coreml import (
     build_metadata,
@@ -226,31 +225,25 @@ def draw_sheet(folder: Path, predict: Callable[..., dict[str, np.ndarray]], out:
     cv2.imwrite(str(out), np.vstack(filas), [cv2.IMWRITE_JPEG_QUALITY, 85])
 
 
-def write_case(folder: Path, predict: Callable[..., dict[str, np.ndarray]], out: Path) -> None:
-    """La foto de fútbol donde más acierta, como lienzo entero en JPEG, y las cajas que torch ve en
-    ese JPEG. Es CC BY: quien la copie a otro repo lleva su cita, que está en `ATRIBUCION.csv`."""
+def write_case(
+    folder: Path,
+    predict: Callable[..., dict[str, np.ndarray]],
+    out: Path,
+    case: dict[str, str],
+) -> None:
+    """La foto `case["foto"]` como lienzo entero en JPEG, y las cajas que torch ve en ese JPEG. El
+    resto de `case` es su cita, que viaja con ella: la elige una persona, con la página de la foto
+    delante, porque acaba en un repositorio público."""
     import cv2  # noqa: PLC0415 - grupo train
 
-    def vistas(nombre: str, rgb: np.ndarray) -> list[Detection]:
-        return [d for d in detections_of(nombre, predict({"image": rgb})) if d.score >= GATE_SCORE]
-
-    mejor: tuple[str, np.ndarray] | None = None
-    puntos = 0
-    for nombre, _, lienzo, escala, cajas in photos(folder, "futbol"):
-        dets = vistas(nombre, lienzo)
-        casadas = match_image(truths_of(nombre, cajas, escala), dets, by_class=False)
-        nota = 2 * sum(t is not None for _, t in casadas) - len(dets)  # aciertos menos inventadas
-        if nota > puntos:
-            mejor, puntos = (nombre, lienzo), nota
-    if mejor is None:
-        return
-    nombre, lienzo = mejor
+    [lienzo] = [r for f, _, r, _, _ in photos(folder, "futbol") if Path(f).stem == case["foto"]]
     foto = str(out / "caso.jpg")
     cv2.imwrite(foto, cv2.cvtColor(lienzo, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 90])
     leida = cv2.cvtColor(cv2.imread(foto), cv2.COLOR_BGR2RGB)
-    cajas = [[*(round(v, 1) for v in d.box), round(d.score, 3)] for d in vistas(nombre, leida)]
-    caso = {"foto": Path(nombre).stem, "cajas": cajas}
-    (out / "caso.json").write_text(json.dumps(caso, indent=2) + "\n")
+    dets = [d for d in detections_of(foto, predict({"image": leida})) if d.score >= GATE_SCORE]
+    cajas = [[*(round(v, 1) for v in d.box), round(d.score, 3)] for d in dets]
+    texto = json.dumps({**case, "cajas": cajas}, ensure_ascii=False, indent=2)
+    (out / "caso.json").write_text(texto + "\n", encoding="utf-8")
 
 
 def _commit() -> str:
@@ -297,6 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--medir", type=Path, required=True, help="lo que deja tools/pack_eval.py")
     p.add_argument("--version", required=True)
     p.add_argument("--dataset", required=True, help="la versión de los datos en el bucket")
+    p.add_argument("--caso", type=json.loads, required=True, help="la foto de la app y su cita")
     p.add_argument("--out", type=Path, required=True)
     return p
 
@@ -339,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
         informe["no_pasa"] = fallos + malas
         (o.out / "informe.json").write_text(json.dumps(informe, ensure_ascii=False, indent=2))
         draw_sheet(o.medir, motores["torch"], o.out / "vista.jpg")
-        write_case(o.medir, motores["torch"], o.out)
+        write_case(o.medir, motores["torch"], o.out, o.caso)
         print(json.dumps(informe, ensure_ascii=False, indent=2))
         if informe["no_pasa"]:
             return 1
