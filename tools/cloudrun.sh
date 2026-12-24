@@ -17,6 +17,9 @@
 #
 # Detrás de las tandas se pueden pasar opciones de tools/train_centernet.py. Una prueba corta:
 #   bash tools/cloudrun.sh entrenar prueba v1 1 --max-steps 300
+# Para seguir uno a medias con código nuevo: las tandas que faltan y --hours con las horas de todas,
+# que son las que marcan cómo baja el lr. De tres tandas de 48 min, las dos últimas:
+#   bash tools/cloudrun.sh entrenar players-v0 v1 2 --hours 2.4
 set -euo pipefail
 
 aviso() { printf '%s\n' "$*" >&2; }
