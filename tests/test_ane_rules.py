@@ -107,3 +107,11 @@ def test_la_lista_blanca_se_carga_y_valida(tmp_path):
     ruta.write_text(yaml.safe_dump({"cola": "topk"}), encoding="utf-8")
     with pytest.raises(LintError, match="cola"):
         load_config(ruta)
+
+
+def test_un_escalar_en_fp32_es_un_parametro_y_un_peso_en_fp32_no():
+    relu = _op("relu", shapes=((1, 16, 8, 8),), dtypes=("fp16",))
+    escala = _op("const", "escala", shapes=((),), dtypes=("fp32",))
+    peso = _op("const", "peso", shapes=((16, 16, 3, 3),), dtypes=("fp32",))
+    violaciones = lint([escala, peso, relu], LintConfig())
+    assert [(v.rule, v.op) for v in violaciones] == [("fp32-fuera-de-cola", "peso")]
