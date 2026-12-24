@@ -26,7 +26,7 @@ CHUNK = 1 << 20
 def download(name: str, sha256: str, destination: Path, token: str) -> None:
     """Un objeto del bucket, comprobado. Uno que no cuadra no se queda en el disco."""
     objeto = urllib.parse.quote(name, safe="")
-    pedido = urllib.request.Request(  # noqa: S310 - la dirección es fija y https
+    pedido = urllib.request.Request(
         f"https://storage.googleapis.com/storage/v1/b/{BUCKET}/o/{objeto}?alt=media",
         headers={"Authorization": f"Bearer {token}"},
     )
