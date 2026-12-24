@@ -32,7 +32,6 @@ la hora: cada tanda guarda y sale, y el mismo comando sigue donde quedó.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import sys
@@ -58,7 +57,7 @@ from ftrain.players.centernet_train import (
 )
 from ftrain.players.plan_b import CenterNetMnv4
 from tools.fetch_deim import Weights, download
-from tools.fetch_openimages import coco_format
+from tools.fetch_openimages import HELD_OUT, split_extra
 
 MNV4_IN1K = Weights(
     name="mobilenetv4_conv_small.e2400_r224_in1k.safetensors",
@@ -172,27 +171,6 @@ def _save(obj: Any, path: Path) -> None:
     tmp.replace(path)
 
 
-def split_extra(extra: Path, held_out: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Lo de `--extra` para entrenar y las fotos de fútbol para medir, en formato COCO.
-
-    A las de `futbol_val.json`, que son pocas, se suman `held_out` de las de entrenar. Se eligen
-    por el hash de su id: siempre las mismas, también al reanudar.
-    """
-    entradas = json.loads((extra / "person_train.json").read_text())
-    futbol = [e for e in entradas if e["futbol"]]
-    futbol.sort(key=lambda e: hashlib.sha256(str(e["id"]).encode()).hexdigest())
-    apartadas = futbol[:held_out]
-    fuera = {e["id"] for e in apartadas}
-    medir = coco_format(apartadas)
-    fijas = json.loads((extra / "futbol_val.json").read_text())
-    i0, a0 = len(medir["images"]), len(medir["annotations"])
-    medir["images"] += [{**i, "id": i["id"] + i0} for i in fijas["images"]]
-    medir["annotations"] += [
-        {**a, "id": a["id"] + a0, "image_id": a["image_id"] + i0} for a in fijas["annotations"]
-    ]
-    return [e for e in entradas if e["id"] not in fuera], medir
-
-
 def load_index(
     o: argparse.Namespace, admitted: set[int], extra: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -230,7 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--licencias", default="", help="ids Flickr admitidos, p. ej. 4,5,6,7,8")
     p.add_argument("--extra", type=Path, help="lo que deja tools/fetch_openimages.py")
     p.add_argument("--peso-futbol", type=int, default=3, help="veces que cuenta una de fútbol")
-    p.add_argument("--futbol-val", type=int, default=250, help="fotos de fútbol para medir")
+    p.add_argument("--futbol-val", type=int, default=HELD_OUT, help="fotos de fútbol para medir")
     p.add_argument("--tanda-min", type=float, default=0, help="minutos de esta tanda (0: todas)")
     p.add_argument("--no-imagenet", action="store_true", help="tronco sin preentrenar")
     p.add_argument("--device", default=default_device())
