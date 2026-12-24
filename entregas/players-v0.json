@@ -1,7 +1,7 @@
 {
-  "version": "0.0.1",
-  "corrida": "prueba",
-  "best_sha256": "7365b87052e8d15835dd26af034ab8b66b6729c386734ac7c97e2fa8ef9586f9",
+  "version": "0.1.0",
+  "corrida": "players-v0",
+  "best_sha256": "33bcd6b3609523b0e7749866c428d6115d9a77320fd40235ddf223481b106167",
   "datos": "v1",
   "medir_sha256": "5d85dcd58300097d16b7e16f82bdfbe3ddc71a4f0053a4b5a52fd3d73b7b89b1"
 }
