@@ -9,7 +9,8 @@
 fotos de fútbol con lo que detecta, para mirarlo. Las puertas:
 
 - ane_lint sin avisos;
-- torch y ONNX, a menos de 1e-3 en todas las fotos;
+- torch y ONNX, a menos de 1e-3 en todas las fotos; donde el valor pasa de 1, relativa: `size` va
+  en celdas y llega a 144;
 - torch y Core ML fp16: el recall de cada banda baja 2 puntos como mucho, y el centro de las
   cajas se mueve 1 px como mucho, en mediana.
 
@@ -59,7 +60,6 @@ from ftrain.export.ficha import (
 )
 from ftrain.export.parity import (
     TORCH_ORT_ATOL,
-    compare_outputs,
     coreml_predictor,
     ort_predictor,
     torch_predictor,
@@ -152,20 +152,31 @@ def _as_results(dets: list[Detection], image_id: int, scale: float) -> list[dict
     ]
 
 
+def largest_gap(
+    ref: dict[str, np.ndarray], other: dict[str, np.ndarray], before: dict[str, float]
+) -> dict[str, float]:
+    """La mayor diferencia por salida, contando las fotos de antes. Por encima de 1, relativa."""
+    import numpy as np  # noqa: PLC0415
+
+    return {
+        k: max(before.get(k, 0.0), float((np.abs(v - other[k]) / np.maximum(1.0, np.abs(v))).max()))
+        for k, v in ref.items()
+    }
+
+
 def measure(
     folder: Path, engines: dict[str, Callable[..., dict[str, np.ndarray]]], input_name: str
 ) -> tuple[dict[str, Any], list[str]]:
     """Pasa todas las fotos por cada motor. `torch` es la referencia. Devuelve el informe y lo
     que no pasa."""
     puertas = {m: Gate() for m in engines if m.startswith("coreml")}
-    peor_ort = 0.0
+    huecos: dict[str, float] = {}
     informe: dict[str, Any] = {"fotos": 0, "ap": {}}
     for conjunto in SETS:
         resultados: dict[str, list[dict[str, Any]]] = {m: [] for m in engines if m != "onnx"}
         for nombre, ident, lienzo, escala, cajas in photos(folder, conjunto):
             salidas = {m: predecir({input_name: lienzo}) for m, predecir in engines.items()}
-            deltas = compare_outputs(salidas["torch"], salidas["onnx"])
-            peor_ort = max(peor_ort, *(d.max_abs for d in deltas.values()))
+            huecos = largest_gap(salidas["torch"], salidas["onnx"], huecos)
             vistas = {m: detections_of(nombre, salidas[m]) for m in resultados}
             for m, puerta in puertas.items():
                 puerta.add(truths_of(nombre, cajas, escala), vistas["torch"], vistas[m])
@@ -175,11 +186,14 @@ def measure(
         informe["ap"][conjunto] = {
             m: average_precision(folder, conjunto, r) for m, r in resultados.items()
         }
-    informe["torch_onnx_max"] = peor_ort
+    informe["torch_onnx_max"] = huecos
     informe["fp16"] = {m: p.report() for m, p in puertas.items()}
     fallos = [f"{m}: {f}" for m, p in puertas.items() for f in p.violations()]
-    if peor_ort > TORCH_ORT_ATOL:
-        fallos.append(f"torch y ONNX difieren en {peor_ort:.1e}, más de {TORCH_ORT_ATOL:.0e}")
+    fallos += [
+        f"torch y ONNX difieren en `{k}`: {v:.1e}, más de {TORCH_ORT_ATOL:.0e}"
+        for k, v in huecos.items()
+        if v > TORCH_ORT_ATOL
+    ]
     return informe, fallos
 
 

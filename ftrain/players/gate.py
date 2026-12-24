@@ -82,6 +82,7 @@ class Gate:
     found_other: dict[int, int] = field(default_factory=dict)
     shifts_px: list[float] = field(default_factory=list)
     seen_ref: int = 0
+    right_ref: int = 0
 
     def add(self, truths: list[Truth], ref: list[Detection], other: list[Detection]) -> None:
         """Una foto: lo anotado, lo que ve torch y lo que ve el otro motor."""
@@ -93,6 +94,7 @@ class Gate:
             for _, t in match_image(truths, vistas, by_class=False):
                 if t is not None:
                     cuenta[t.band] = cuenta.get(t.band, 0) + 1
+                    self.right_ref += cuenta is self.found_ref
         self.seen_ref += len(ref)
         como_verdad = [Truth(d.image, d.image, PERSON, d.box, 0) for d in ref]
         for d, t in match_image(como_verdad, other, by_class=False):
@@ -115,6 +117,8 @@ class Gate:
             "bandas": bandas,
             "centro_px": round(float(np.median(self.shifts_px)), 4) if self.shifts_px else None,
             "casadas": round(len(self.shifts_px) / self.seen_ref, 4) if self.seen_ref else None,
+            # Pesimista: quien está dentro de un grupo anotado como uno solo cuenta como fallo.
+            "precision": round(self.right_ref / self.seen_ref, 4) if self.seen_ref else None,
         }
 
     def violations(self) -> list[str]:

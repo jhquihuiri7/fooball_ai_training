@@ -118,9 +118,12 @@ def test_se_mide_sobre_las_fotos_y_un_motor_que_ve_menos_no_pasa(medir):
     assert len(fallos) == 1
     assert "64-128 px: el recall baja 4.8 puntos" in fallos[0]
 
-    corrido = {**bien, "size": bien["size"] + 0.01}
-    _, fallos = measure(medir, {**motores, "onnx": lambda _: corrido}, "image")
-    assert "torch y ONNX difieren" in fallos[0]
+    # La persona mide 10 celdas de ancho: ahí 0,005 celdas no es nada, y en una vacía sí.
+    lleno = {**bien, "size": np.where(bien["size"] > 0, bien["size"] + 0.005, 0)}
+    assert measure(medir, {**motores, "onnx": lambda _: lleno}, "image")[1] == []
+    corrido = {**bien, "size": bien["size"] + 0.005}
+    (fallo,) = measure(medir, {**motores, "onnx": lambda _: corrido}, "image")[1]
+    assert "torch y ONNX difieren en `size`" in fallo
 
 
 @pytest.mark.skipif(sys.platform == "darwin", reason="en el Mac sí se mide Core ML")
@@ -141,7 +144,7 @@ def test_sin_mac_exporta_y_mide_pero_no_deja_ficha(medir, tmp_path):
     assert main([*orden, "--version", "0.0.1", "--dataset", "v1"]) == 1
     informe = json.loads((salida / "informe.json").read_text())
     assert informe["no_pasa"] == ["sin un Mac no se mide Core ML"]
-    assert informe["torch_onnx_max"] < 1e-3
+    assert set(informe["torch_onnx_max"]) == {"heatmap", "size", "offset"}
     assert (salida / "players-centernet-mnv4.onnx").exists()
     assert (salida / "players-centernet-mnv4.mlpackage.zip").exists()
     assert (salida / "vista.jpg").stat().st_size > 0
