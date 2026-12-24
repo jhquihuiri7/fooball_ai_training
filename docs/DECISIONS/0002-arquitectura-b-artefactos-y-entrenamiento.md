@@ -5,7 +5,7 @@
   propietario ya tomó. Son la arquitectura B (ADR 0019 de `fooball_ai_streaming`, 2026-09-28) y
   las decisiones del plan de migración (2026-09-29).
   **§3 enmendado el 2026-11-04**, a petición del propietario: se entrena en Vertex AI y RunPod
-  queda como alternativa (ML-59).
+  queda como alternativa (ML-59). **Y el 2026-12-24:** players-v0, en Cloud Run (ML-61).
 - **Tarea:** ML-01 del plan de migración
   (`docs/plan-dos-moviles/entrenamiento.md` del repo de detección, rama `migracion/dos-moviles`)
 - **Afecta a:** README (los tres repos, la ficha y el estado), CLAUDE.md §0-§4, las
@@ -111,6 +111,16 @@ Cómo:
 
 **RunPod se queda como alternativa**, y `tools/runpod.sh` no se borra. Se usa mientras no haya
 cuota, para depurar con ssh y si la comparación de precio lo pide.
+
+**Enmienda (2026-12-24, pedida por el propietario; ML-61): players-v0 se entrena en Cloud Run.** Es un
+trabajo con una GPU L4 en `zero101`, junto a su bucket, y con un tope de 5 USD (ADR 0039 del repo de
+detección). Frente a Vertex no hay cuota que pedir ni API que activar, y se apaga igual de solo. A cambio
+corta a la hora, así que se entrena por tandas que siguen desde el bucket. Vertex queda para cuando haya
+partidos propios: sus trabajos duran lo que haga falta y admiten una A100.
+
+**Las fotos** no son de la campaña: son las de COCO y Open Images que permiten el uso comercial. **El Mac
+de la puerta fp16** es una máquina de GitHub (`.github/workflows/entregar.yml`), que lee el bucket sin
+claves; el de Alexander queda para el banco en el iPhone.
 
 **Descartado: una VM de Compute Engine con GPU.** Es lo más parecido al pod (ssh y el mismo
 arranque), pero hay que apagarla a mano, y con ella vuelve el riesgo de dejarla encendida. Para

@@ -33,7 +33,34 @@ gs://$FAI_GCS_BUCKET/
 - **Nada de URLs firmadas en documentos**: el acceso es por cuenta de servicio, y la
   clave solo existe en la variable de entorno de quien la usa.
 
-## Un trabajo de Vertex AI (ML-59, la vía para entrenar)
+## Entrenar en Cloud Run (ML-61, la vía de players-v0)
+
+Desde [Cloud Shell](https://shell.cloud.google.com/?project=zero101), con este repo clonado y el commit hecho.
+Sin Vertex AI, sin cuota que pedir y sin claves: el trabajo usa una cuenta que solo abre su bucket.
+
+```bash
+export FAI_PROYECTO=zero101
+bash tools/cloudrun.sh datos v1                  # una vez por versión: baja las fotos, sin GPU
+bash tools/cloudrun.sh medir v1                  # aparta las de medir en datos/v1/medir.tar
+bash tools/cloudrun.sh entrenar players-v0 v1 3  # tres tandas de una hora como mucho
+bash tools/cloudrun.sh gasto
+```
+
+- **Se entrena por tandas** porque Cloud Run corta a la hora cualquier tarea con GPU. Cada una deja
+  `last.pt` en el bucket y la siguiente sigue desde ahí.
+- **El tope de gasto** (`FAI_TOPE_USD`, 5 por defecto) se mira antes de lanzar, sumando por lo alto todo lo
+  gastado. Si lo nuevo puede pasarlo, no lanza nada.
+- `preparar` y `github` se hacen una sola vez, y ya están hechos en `zero101`.
+
+El bucket, `gs://zero101-entrenamiento`, es aparte del de la campaña:
+
+```
+datos/<version>/    # fotos.tar.*, SHA256SUMS y medir.tar. Una versión no se pisa
+salida/<nombre>/    # best.pt, last.pt, metrics.jsonl y ORIGEN.txt (commit y datos)
+codigo/<commit>.tar.gz
+```
+
+## Un trabajo de Vertex AI (ML-59, la vía para los datos de la campaña)
 
 Un solo comando, desde tu máquina y en la raíz de este repo (en Windows, desde Git Bash):
 

@@ -66,6 +66,20 @@ que git ignora.
 | HGNetv2 | Apache-2.0 | El backbone de D-FINE-N. Va dentro de DEIM, que lo porta de PaddleDetection |
 | Pesos `dfine_n_coco.pth` | Apache-2.0 | D-FINE-N entrenado en COCO, de las releases de D-FINE, con el sha256 fijado en el fetch. Las imágenes de COCO tienen términos mixtos: es el riesgo residual que acepta el ADR 0002. **Vetados** los `*_obj365` y `*_obj2coco`, porque Objects365 no admite uso comercial |
 
+## Las fotos de players-v0 (ML-61, ADR 0039 del repo de detección)
+
+El modelo que va en la app aprende solo de estas. `tools/cloudrun.sh datos` las baja y las guarda en
+`datos/v1` del bucket; ninguna está en git.
+
+| Qué | Licencia | Notas |
+|---|---|---|
+| Open Images: 30.000 fotos, 3.870 con un balón de fútbol | Las fotos, listadas como CC BY 2.0; las anotaciones, CC BY 4.0 | Solo entran las que declaran esa licencia. **Google avisa de que no comprueba la de cada foto.** CC BY pide citar: `ATRIBUCION.csv` guarda autor, título, página y licencia |
+| COCO 2017, solo `person`, 10.704 fotos | Ids 4, 7 y 8: CC BY 2.0, sin restricciones conocidas y del gobierno de EE. UU. Las anotaciones, CC BY 4.0 | Fuera las no comerciales (1 a 3), las SA (5) y las ND (6). `fetch_coco_person.py --licencias 4,7,8` ni las baja |
+| Tronco `mobilenetv4_conv_small.e2400_r224_in1k` | Apache-2.0, según su ficha | El de abajo. Aprendió de ImageNet-1k: el riesgo que ya acepta el ADR 0002 |
+
+**Nada de `rfdetr-small`, SoccerNet ni T-DEED entra aquí,** ni sus etiquetas. Esto no es una opinión legal:
+antes de vender conviene que un abogado mire las tres filas.
+
 ## Preentreno de CenterNet-MNv4, el plan B de jugadores (ADR 0020, para REF-33)
 
 Se bajan, no se vendorizan: `tools/fetch_coco_person.py` deja COCO en `datasets/coco2017/` y
@@ -74,7 +88,7 @@ Se bajan, no se vendorizan: `tools/fetch_coco_person.py` deja COCO en `datasets/
 | Qué | Licencia | Notas |
 |---|---|---|
 | Pesos `mobilenetv4_conv_small.e2400_r224_in1k` (timm) | Apache-2.0 | Lo dice su ficha en Hugging Face, en el commit fijado `331fb80`; sha256 fijado en `train_centernet.py`. Son el tronco de CenterNet-MNv4. ImageNet-1k es el riesgo residual que acepta el ADR 0002 |
-| COCO 2017, solo `person` | Anotaciones CC BY 4.0; cada imagen, su licencia Flickr | 64.115 imágenes con personas, y el 69 % son NC (ids 1-3). El preentreno COCO es el riesgo residual que acepta el ADR 0002, el mismo de `dfine_n_coco.pth`. El índice guarda la licencia de cada imagen: `--licencias 4,5,6,7,8` entrena solo con las 19.746 comerciales si el propietario lo pide |
+| COCO 2017, solo `person` | Anotaciones CC BY 4.0; cada imagen, su licencia Flickr | 64.115 imágenes con personas, y el 69 % son NC (ids 1-3). El preentreno COCO es el riesgo residual que acepta el ADR 0002, el mismo de `dfine_n_coco.pth`. El índice guarda la licencia de cada imagen: `--licencias 4,5,6,7,8` entrena solo con las 19.746 comerciales si el propietario lo pide. Lo pidió para players-v0, y sin las SA ni las ND (ML-61): ver arriba |
 
 ## Referencias de diseño de N3 y N4 — se leen, no se vendorizan (ADR 0004)
 
