@@ -16,7 +16,7 @@ aquí. Las que no llevan marca están ⬜.
 | ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 🚧 |
 | ML-E2 | Campaña de datos: grabación, ingesta, extracción y anotación | ML-06 ✅ · ML-07 ✅ · ML-08 · ML-17 · ML-18 · ML-19 ✅ · ML-20 · ML-21 ✅ · ML-22 ✅ · ML-23 · ML-58 |
 | ML-E3 | Autoanotación (el maestro es rfdetr-small) y players-v0/v1 | ML-24 ✅ · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 ✖ · ML-30 ✖ · ML-31 |
-| ML-E4 | Jugadores: CenterNet-MNv4 a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-61 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 ✖ · ML-35 |
+| ML-E4 | Jugadores: CenterNet-MNv4 a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-61 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 ✖ · ML-35 ✅ |
 | ML-E5 | Balón: heatmap ROI-lite de 3 frames en gris | ML-14 ✅ · ML-36 ✅ · ML-37 · ML-38 · ML-39 · ML-40 · ML-41 · ML-42 |
 | ML-E6 | Export a Core ML y validación | ML-09 ✅ · ML-10 ✅ · ML-11 ✅ · ML-12 ✅ · ML-13 ✅ · ML-43 · ML-45 |
 | ML-E7 | Spikes de modelo en el iPhone 17 | SPK-50 · SPK-51 · SPK-52 · SPK-53 🚧 · SPK-54 · SPK-56 |
@@ -36,6 +36,38 @@ aquí. Las que no llevan marca están ⬜.
 | T6 | Verificación numérica torch vs onnxruntime (< 1e-3) | ✅ **9,54e-06** |
 
 ---
+
+## 2026-12-24 · ML-35 — players-v0 en Core ML, con sus puertas · ✅ en un Mac de GitHub; falta en el iPhone
+
+- `entregas/players-v0.json` dice qué se entrega. Al subir un cambio, `entregar.yml` lo convierte en un Mac de
+  GitHub, pasa las puertas y deja los cuatro artefactos en la rama `entrega/players-v0.1.0`. De ahí los cogen
+  el repo de detección y la app.
+- **`players-centernet-mnv4` 0.1.0** pesa 2,4 MB en Core ML.
+
+| Puerta | Tope | Medido |
+|---|---|---|
+| torch y ONNX, la mayor diferencia; relativa donde el valor pasa de 1 | 1e-3 | 8,3e-05 |
+| Core ML fp16: lo que baja el recall en la peor banda | 2 puntos | 0,2 |
+| Core ML fp16: lo que se mueve el centro de una caja, en mediana | 1 px | 0,005 px |
+
+Lo que ve de las personas anotadas en 492 fotos que no entrenaron, a la confianza de la app (0,25):
+
+| Alto de la persona en la entrada | A 1×, más o menos | La ve |
+|---|---|---|
+| menos de 32 px | a más de 75 m | 50 % |
+| de 32 a 64 px | de 37 a 75 m | 67 % |
+| de 64 a 128 px | de 19 a 37 m | 74 % |
+| 128 px o más | a menos de 19 m | 76 % |
+
+- **Se inventa cajas:** en las de fútbol, solo el 31 % de las que da casa con una persona anotada. Es una cuenta
+  pesimista, porque el público no está anotado y él lo ve. Mirando las fotos (`vista.jpg`), a los de la
+  cancha los marca casi a todos, y lo que sobra es público y alguna caja repetida.
+- **La confianza se queda en 0,25.** A 0,40 acierta el 55 %, pero deja de ver a 4 de cada 10 personas de las que
+  veía. Se decide en la cancha, con el informe de `umbrales` delante.
+
+**Sin comprobar:** el Neural Engine de un iPhone. El del Mac da lo mismo que la CPU.
+
+**Siguiente paso:** REF-34 en el repo de detección y IOS-134 en la app.
 
 ## 2026-12-24 · ML-61 — players-v0 con fotos de uso comercial, en Cloud Run · ✅
 

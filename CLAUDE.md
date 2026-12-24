@@ -32,7 +32,8 @@ que sustituye al 0037 en esto). Ver `docs/DEPENDENCIES.md`.
 
 **Verificación obligatoria antes de dar un export por bueno.** Un export que se degrada no
 da error, solo detecta peor. Tiene dos partes:
-- el mismo clip por torch y por onnxruntime, con diferencia máxima < 1e-3;
+- el mismo clip por torch y por onnxruntime, con diferencia máxima < 1e-3, relativa donde el valor
+  pasa de 1 (ML-35: `size` va en celdas y llega a 144);
 - en los modelos que van al móvil, además, la puerta fp16 de su tarea en Core ML: Δrecall
   ≤2 pp por banda de distancia, y centro ≤1 px en mediana en los jugadores o pico ≤1 px en el
   balón (ADR 0002). En el ANE ninguna capa puede quedarse en fp32: si la puerta no pasa, el
