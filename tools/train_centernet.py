@@ -263,17 +263,22 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
         init_for_training(model)
     else:
         model.load_state_dict(estado["model"])
-    # En CUDA las convoluciones van más rápido con los canales al final; en MPS, más lento.
+    # En CUDA las convoluciones van más rápido con los canales al final; en MPS, más lento. Y la red
+    # corre en fp16, con las pérdidas en fp32: en la L4 lo que frena es la GPU, no leer las fotos.
     en_cuda = device.type == "cuda"
+    torch.backends.cudnn.benchmark = en_cuda
     formato = torch.channels_last if en_cuda else torch.contiguous_format
     model.to(device, memory_format=formato).train()
     ema = Ema(model, EMA_DECAY, EMA_RAMP)
     opt = torch.optim.AdamW(model.parameters(), lr=o.lr, weight_decay=WEIGHT_DECAY)
+    escalador = torch.amp.GradScaler(device.type, enabled=en_cuda)
     paso, gastado, mejor = 0, 0.0, -1.0
     if estado is not None:
         ema.module.load_state_dict(estado["ema"])
         ema.updates = estado["ema_updates"]
         opt.load_state_dict(estado["opt"])
+        if en_cuda and estado.get("scaler"):
+            escalador.load_state_dict(estado["scaler"])
         paso, gastado, mejor = estado["step"], estado["elapsed"], estado["best_ap"]
         print(f"reanuda en el paso {paso} ({gastado / 3600:.2f} h gastadas)", flush=True)
     presupuesto = o.hours * 3600
@@ -285,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
                 "ema": ema.module.state_dict(),
                 "ema_updates": ema.updates,
                 "opt": opt.state_dict(),
+                "scaler": escalador.state_dict(),
                 "step": paso,
                 "elapsed": gastado + time.monotonic() - t0,
                 "best_ap": mejor,
@@ -348,11 +354,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
                 g["lr"] = lr
             x = imagenes.to(device, non_blocking=True, memory_format=formato).float() * PIXEL_SCALE
             objetivos_dev = {k: v.to(device, non_blocking=True) for k, v in objetivos.items()}
-            perdida, partes = centernet_loss(model(x), objetivos_dev)
+            with torch.autocast(device.type, torch.float16, enabled=en_cuda):
+                salidas = model(x)
+            perdida, partes = centernet_loss(salidas, objetivos_dev)
             opt.zero_grad(set_to_none=True)
-            perdida.backward()
+            escalador.scale(perdida).backward()
+            escalador.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
-            opt.step()
+            escalador.step(opt)
+            escalador.update()
             ema.update(model)
             paso += 1
             imgs_log += len(imagenes)
