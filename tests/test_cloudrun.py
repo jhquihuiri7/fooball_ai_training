@@ -17,7 +17,9 @@ AHORA = datetime(2026, 12, 24, 3, 0, tzinfo=UTC)
 
 GCLOUD_FALSO = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >>"$REGISTRO"
-case "$*" in
+todo=$*
+while [ $# -gt 1 ]; do [ "$1" != --args ] || printf '%s' "$2" >"$REGISTRO.args"; shift; done
+case "$todo" in
 *"executions list --job entrenar-gpu"*) printf '%s' "$EJECUCIONES" ;;
 "storage cp - "*) cat >/dev/null ;;
 esac
@@ -83,10 +85,30 @@ def test_tres_tandas_piden_una_l4_sin_reintentos_y_una_detras_de_otra(lanzar):
         "--tasks 3 --task-timeout 3600s",
         "--max-retries 0 --parallelism 1",
         "--service-account entrenamiento@zero101.iam.gserviceaccount.com",
-        "@trabajo@entrenar@players-v0@v1@2.4@--lr@0.002",
+        "|trabajo|entrenar|players-v0|v1|2.4|--lr|0.002",
     ):
         assert trozo in deploy
     assert pedido.splitlines()[-1].startswith("run jobs execute entrenar-gpu")
+
+
+def test_el_guion_llega_entero_al_contenedor(lanzar, tmp_path):
+    """`--args` se separa como lo hace gcloud, y con eso se corre un trabajo de mentira."""
+    r, _ = lanzar("entrenar", "players-v0", "v1", "1", "--lr", "0.002")
+    assert r.returncode == 0, r.stderr
+    crudo = (tmp_path / "registro.args").read_text()
+    _, separador, resto = crudo.split("^", 2)
+    opciones, guion, *argumentos = resto.split(separador)
+    (tmp_path / "w" / "tools").mkdir(parents=True)
+    (tmp_path / "w" / "tools" / "cloudrun_trabajo.sh").write_text('printf "%s\\n" "$@"\n')
+    guion = guion.replace("tar -xzf", "true").replace("/w", str(tmp_path / "w"))
+    salida = subprocess.run(
+        ["bash", opciones, guion, *argumentos],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "COMMIT": "abc"},
+    )
+    assert salida.stdout.split() == ["entrenar", "players-v0", "v1", "0.8", "--lr", "0.002"]
 
 
 def test_lo_que_puede_pasar_del_tope_no_se_lanza(lanzar):
@@ -105,7 +127,7 @@ def test_las_fotos_se_bajan_sin_gpu(lanzar):
     r, pedido = lanzar("datos", "v1")
     assert r.returncode == 0, r.stderr
     assert "--gpu" not in pedido
-    assert "@trabajo@datos@v1" in pedido
+    assert "|trabajo|datos|v1" in pedido
 
 
 def test_la_cuenta_solo_puede_usar_su_bucket(lanzar):

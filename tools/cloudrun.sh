@@ -68,7 +68,7 @@ lanzar() { # <trabajo> <argumentos de cloudrun_trabajo.sh…>; las opciones de m
     commit=$(git rev-parse HEAD)
     aviso "== subiendo el código (${commit:0:7}) =="
     git archive --format=tar.gz HEAD | gcloud storage cp - "gs://$CUBO/codigo/$commit.tar.gz" --project "$FAI_PROYECTO"
-    argumentos=$(printf '@%s' "$@")
+    argumentos=$(printf '|%s' "$@") # ^|^ dice a gcloud que separe por «|»: el guion lleva "$@" y comas
     aviso "== lanzando $trabajo =="
     gcloud run jobs deploy "$trabajo" --project "$FAI_PROYECTO" --region "$REGION" \
         --image "$IMAGEN" --service-account "$CORREO" --max-retries 0 --parallelism 1 \
@@ -76,7 +76,7 @@ lanzar() { # <trabajo> <argumentos de cloudrun_trabajo.sh…>; las opciones de m
         --add-volume-mount "volume=cubo,mount-path=/cubo" \
         --set-env-vars "COMMIT=$commit,TANDA_MIN=$TANDA_MIN,PYTHONUNBUFFERED=1" \
         --command bash \
-        --args "^@^-ceu@mkdir -p /w; tar -xzf /cubo/codigo/\$COMMIT.tar.gz -C /w; cd /w; exec bash tools/cloudrun_trabajo.sh \"\$@\"@trabajo$argumentos" \
+        --args "^|^-ceu|mkdir -p /w; tar -xzf /cubo/codigo/\$COMMIT.tar.gz -C /w; cd /w; exec bash tools/cloudrun_trabajo.sh \"\$@\"|trabajo$argumentos" \
         "${MAQUINA[@]}"
     gcloud run jobs execute "$trabajo" --project "$FAI_PROYECTO" --region "$REGION" --async
 }
