@@ -26,8 +26,9 @@ ficheros exportados**, nunca de lo que uno recuerde de la configuración del ent
 **Lo que se entrega tiene que poder venderse.** Los modelos de aquí van dentro de la app, así
 que su código, sus pesos de partida y sus datos necesitan licencias que admitan uso
 comercial. T-DEED (GPL), SoccerNet (NDA), `rfdetr-small` (datos DFL) y `ultralytics` (AGPL)
-solo sirven para medir o para preanotar, y nunca terminan en un artefacto entregado. Ver
-`docs/DEPENDENCIES.md`.
+solo sirven para medir, y nunca terminan en un artefacto entregado. **Sus etiquetas, tampoco:** un
+modelo que aprende de lo que detecta `rfdetr-small` no se entrega (ADR 0039 del repo de detección,
+que sustituye al 0037 en esto). Ver `docs/DEPENDENCIES.md`.
 
 **Verificación obligatoria antes de dar un export por bueno.** Un export que se degrada no
 da error, solo detecta peor. Tiene dos partes:
@@ -69,8 +70,10 @@ fichero, un log ni un commit.
 - `uv sync` deja las herramientas; `uv sync --group train` añade torch y el resto.
 - Dónde va cada cosa (ADR 0002 §3):
   - **datos y artefactos** en GCS, con versiones inmutables y sha256 por fichero;
-  - **entrenar y autoanotar** en Vertex AI, como trabajos con GPU en la región del bucket
-    (enmienda del 2026-11-04, ML-59). RunPod (`tools/runpod.sh`) queda como alternativa
+  - **entrenar players-v0** en Cloud Run con una GPU L4, en `zero101`, por tandas y con tope de
+    gasto (enmienda del 2026-12-24, ML-61);
+  - **entrenar con la campaña y autoanotar** en Vertex AI, como trabajos con GPU en la región del
+    bucket (enmienda del 2026-11-04, ML-59). RunPod (`tools/runpod.sh`) queda como alternativa
     mientras no haya cuota, para depurar con ssh o si el precio lo pide;
   - **exports pesados en CPU** en Vertex AI (`tools/export_on_vm.sh`);
   - **Core ML** (predecir en fp16, paridad, dorados y banco en el iPhone) en un Mac con Apple
@@ -100,6 +103,15 @@ Preentreno de CenterNet-MNv4 con COCO person (plan B de jugadores, ADR 0020):
 ```bash
 uv run python tools/fetch_coco_person.py      # ~10 GB en datasets/coco2017/
 uv run python tools/train_centernet.py --out runs/centernet-coco --hours 12.5   # reanudable
+```
+
+El entrenamiento de players-v0 en Cloud Run, desde Cloud Shell y con el commit hecho (ML-61,
+`docs/DATOS.md`; pide FAI_PROYECTO):
+
+```bash
+bash tools/cloudrun.sh datos v1 && bash tools/cloudrun.sh medir v1
+bash tools/cloudrun.sh entrenar players-v0 v1 3   # tres tandas de una hora como mucho
+bash tools/cloudrun.sh gasto                      # lo gastado, por lo alto; el tope es de 5 USD
 ```
 
 Un entrenamiento en Vertex AI, con una GPU, desde tu máquina (ML-59, `docs/DATOS.md`; pide
