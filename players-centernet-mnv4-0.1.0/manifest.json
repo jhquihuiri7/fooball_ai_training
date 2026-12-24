@@ -1,0 +1,279 @@
+{
+  "inputs": [
+    {
+      "dtype": "|u1",
+      "file": "entradas/image_000.bin",
+      "layout": "BGRA8",
+      "name": "image_000",
+      "shape": [
+        576,
+        1920,
+        4
+      ]
+    },
+    {
+      "dtype": "|u1",
+      "file": "entradas/image_001.bin",
+      "layout": "BGRA8",
+      "name": "image_001",
+      "shape": [
+        576,
+        1920,
+        4
+      ]
+    }
+  ],
+  "model": "players-centernet-mnv4",
+  "model_version": "0.1.0",
+  "outputs": {
+    "coreml_fp16": [
+      {
+        "dtype": "<f2",
+        "file": "salidas/coreml_fp16/heatmap_000.bin",
+        "layout": "NCHW",
+        "name": "heatmap_000",
+        "shape": [
+          1,
+          3,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f2",
+        "file": "salidas/coreml_fp16/size_000.bin",
+        "layout": "NCHW",
+        "name": "size_000",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f2",
+        "file": "salidas/coreml_fp16/offset_000.bin",
+        "layout": "NCHW",
+        "name": "offset_000",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f2",
+        "file": "salidas/coreml_fp16/heatmap_001.bin",
+        "layout": "NCHW",
+        "name": "heatmap_001",
+        "shape": [
+          1,
+          3,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f2",
+        "file": "salidas/coreml_fp16/size_001.bin",
+        "layout": "NCHW",
+        "name": "size_001",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f2",
+        "file": "salidas/coreml_fp16/offset_001.bin",
+        "layout": "NCHW",
+        "name": "offset_001",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      }
+    ],
+    "ort_fp32": [
+      {
+        "dtype": "<f4",
+        "file": "salidas/ort_fp32/heatmap_000.bin",
+        "layout": "NCHW",
+        "name": "heatmap_000",
+        "shape": [
+          1,
+          3,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/ort_fp32/size_000.bin",
+        "layout": "NCHW",
+        "name": "size_000",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/ort_fp32/offset_000.bin",
+        "layout": "NCHW",
+        "name": "offset_000",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/ort_fp32/heatmap_001.bin",
+        "layout": "NCHW",
+        "name": "heatmap_001",
+        "shape": [
+          1,
+          3,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/ort_fp32/size_001.bin",
+        "layout": "NCHW",
+        "name": "size_001",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/ort_fp32/offset_001.bin",
+        "layout": "NCHW",
+        "name": "offset_001",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      }
+    ],
+    "torch_fp32": [
+      {
+        "dtype": "<f4",
+        "file": "salidas/torch_fp32/heatmap_000.bin",
+        "layout": "NCHW",
+        "name": "heatmap_000",
+        "shape": [
+          1,
+          3,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/torch_fp32/size_000.bin",
+        "layout": "NCHW",
+        "name": "size_000",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/torch_fp32/offset_000.bin",
+        "layout": "NCHW",
+        "name": "offset_000",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/torch_fp32/heatmap_001.bin",
+        "layout": "NCHW",
+        "name": "heatmap_001",
+        "shape": [
+          1,
+          3,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/torch_fp32/size_001.bin",
+        "layout": "NCHW",
+        "name": "size_001",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      },
+      {
+        "dtype": "<f4",
+        "file": "salidas/torch_fp32/offset_001.bin",
+        "layout": "NCHW",
+        "name": "offset_001",
+        "shape": [
+          1,
+          2,
+          144,
+          480
+        ]
+      }
+    ]
+  },
+  "tolerances": {
+    "heatmap_000": {
+      "coreml_fp16": 0.05,
+      "ort_fp32": 0.001
+    },
+    "heatmap_001": {
+      "coreml_fp16": 0.05,
+      "ort_fp32": 0.001
+    },
+    "offset_000": {
+      "coreml_fp16": 0.05,
+      "ort_fp32": 0.001
+    },
+    "offset_001": {
+      "coreml_fp16": 0.05,
+      "ort_fp32": 0.001
+    },
+    "size_000": {
+      "coreml_fp16": 0.05,
+      "ort_fp32": 0.001
+    },
+    "size_001": {
+      "coreml_fp16": 0.05,
+      "ort_fp32": 0.001
+    }
+  },
+  "version": 1
+}

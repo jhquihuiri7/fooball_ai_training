@@ -1,0 +1,161 @@
+{
+  "fotos": 492,
+  "ap": {
+    "coco": {
+      "torch": {
+        "ap": 0.2898,
+        "ap50": 0.5453
+      },
+      "coreml_cpu_and_ne": {
+        "ap": 0.291,
+        "ap50": 0.5435
+      },
+      "coreml_cpu_only": {
+        "ap": 0.291,
+        "ap50": 0.5435
+      }
+    },
+    "futbol": {
+      "torch": {
+        "ap": 0.3239,
+        "ap50": 0.6053
+      },
+      "coreml_cpu_and_ne": {
+        "ap": 0.3218,
+        "ap50": 0.6008
+      },
+      "coreml_cpu_only": {
+        "ap": 0.3218,
+        "ap50": 0.6008
+      }
+    }
+  },
+  "umbrales": {
+    "coco": {
+      "0.20": {
+        "recall": 0.7174,
+        "recall_lejos": 0.5976,
+        "precision": 0.2502
+      },
+      "0.25": {
+        "recall": 0.6216,
+        "recall_lejos": 0.5122,
+        "precision": 0.332
+      },
+      "0.30": {
+        "recall": 0.543,
+        "recall_lejos": 0.4451,
+        "precision": 0.3746
+      },
+      "0.35": {
+        "recall": 0.4496,
+        "recall_lejos": 0.3659,
+        "precision": 0.4474
+      },
+      "0.40": {
+        "recall": 0.3489,
+        "recall_lejos": 0.2927,
+        "precision": 0.5844
+      },
+      "0.50": {
+        "recall": 0.1867,
+        "recall_lejos": 0.122,
+        "precision": 0.7677
+      }
+    },
+    "futbol": {
+      "0.20": {
+        "recall": 0.7904,
+        "recall_lejos": 0.6472,
+        "precision": 0.2537
+      },
+      "0.25": {
+        "recall": 0.7156,
+        "recall_lejos": 0.5988,
+        "precision": 0.3125
+      },
+      "0.30": {
+        "recall": 0.6242,
+        "recall_lejos": 0.5343,
+        "precision": 0.3884
+      },
+      "0.35": {
+        "recall": 0.534,
+        "recall_lejos": 0.4677,
+        "precision": 0.4601
+      },
+      "0.40": {
+        "recall": 0.4466,
+        "recall_lejos": 0.3931,
+        "precision": 0.5538
+      },
+      "0.50": {
+        "recall": 0.2895,
+        "recall_lejos": 0.2238,
+        "precision": 0.7636
+      }
+    }
+  },
+  "torch_onnx_max": {
+    "heatmap": 1.6540288925170898e-06,
+    "size": 8.342814544448629e-05,
+    "offset": 1.3122335076332092e-05
+  },
+  "fp16": {
+    "coreml_cpu_and_ne": {
+      "bandas": {
+        "0-32 px": {
+          "cajas": 354,
+          "recall": 0.4972,
+          "baja": 0.0
+        },
+        "32-64 px": {
+          "cajas": 306,
+          "recall": 0.6699,
+          "baja": 0.0
+        },
+        "64-128 px": {
+          "cajas": 434,
+          "recall": 0.7396,
+          "baja": 0.0023
+        },
+        "desde 128 px": {
+          "cajas": 1064,
+          "recall": 0.7556,
+          "baja": 0.0009
+        }
+      },
+      "centro_px": 0.0049,
+      "casadas": 0.9918,
+      "precision": 0.3157
+    },
+    "coreml_cpu_only": {
+      "bandas": {
+        "0-32 px": {
+          "cajas": 354,
+          "recall": 0.4972,
+          "baja": 0.0
+        },
+        "32-64 px": {
+          "cajas": 306,
+          "recall": 0.6699,
+          "baja": 0.0
+        },
+        "64-128 px": {
+          "cajas": 434,
+          "recall": 0.7396,
+          "baja": 0.0023
+        },
+        "desde 128 px": {
+          "cajas": 1064,
+          "recall": 0.7556,
+          "baja": 0.0009
+        }
+      },
+      "centro_px": 0.0049,
+      "casadas": 0.9918,
+      "precision": 0.3157
+    }
+  },
+  "no_pasa": []
+}
