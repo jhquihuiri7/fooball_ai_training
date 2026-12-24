@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import random
@@ -70,6 +71,8 @@ LICENSE = "https://creativecommons.org/licenses/by/2.0/"
 MAX_HEIGHT = 640
 """Píxeles. El mosaico del entrenamiento usa cada foto a 576 de alto como mucho."""
 JPEG_QUALITY = 90
+HELD_OUT = 250
+"""Fotos de fútbol de `train` que se apartan para medir, además de las de `validation`."""
 DUPLICATE_IOU = 0.8
 """Dos cajas de persona que se solapan más que esto son la misma, anotada con dos clases."""
 
@@ -223,6 +226,27 @@ def coco_format(entries: list[dict[str, Any]]) -> dict[str, Any]:
         "annotations": anotaciones,
         "categories": [{"id": 1, "name": "person"}],
     }
+
+
+def split_extra(extra: Path, held_out: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Lo de `--extra` para entrenar y las fotos de fútbol para medir, en formato COCO.
+
+    A las de `futbol_val.json`, que son pocas, se suman `held_out` de las de entrenar. Se eligen
+    por el hash de su id: siempre las mismas, también al reanudar.
+    """
+    entradas = json.loads((extra / "person_train.json").read_text())
+    futbol = [e for e in entradas if e["futbol"]]
+    futbol.sort(key=lambda e: hashlib.sha256(str(e["id"]).encode()).hexdigest())
+    apartadas = futbol[:held_out]
+    fuera = {e["id"] for e in apartadas}
+    medir = coco_format(apartadas)
+    fijas = json.loads((extra / "futbol_val.json").read_text())
+    i0, a0 = len(medir["images"]), len(medir["annotations"])
+    medir["images"] += [{**i, "id": i["id"] + i0} for i in fijas["images"]]
+    medir["annotations"] += [
+        {**a, "id": a["id"] + a0, "image_id": a["image_id"] + i0} for a in fijas["annotations"]
+    ]
+    return [e for e in entradas if e["id"] not in fuera], medir
 
 
 def main(argv: list[str] | None = None) -> int:

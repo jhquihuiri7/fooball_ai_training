@@ -307,7 +307,8 @@ def _openimages_falso(raiz: Path) -> None:
 
 def test_el_v0_junta_las_dos_fuentes_mide_en_futbol_y_va_por_tandas(tmp_path):
     pytest.importorskip("faster_coco_eval")
-    from tools.train_centernet import build_parser, load_index, main, split_extra  # noqa: PLC0415
+    from tools.fetch_openimages import split_extra  # noqa: PLC0415
+    from tools.train_centernet import build_parser, load_index, main  # noqa: PLC0415
 
     _coco_falso(tmp_path / "coco", 4)
     _openimages_falso(tmp_path / "oi")
