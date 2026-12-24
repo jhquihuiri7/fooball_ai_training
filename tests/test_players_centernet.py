@@ -285,7 +285,7 @@ def _openimages_falso(raiz: Path) -> None:
 
 def test_el_v0_junta_las_dos_fuentes_mide_en_futbol_y_va_por_tandas(tmp_path):
     pytest.importorskip("faster_coco_eval")
-    from tools.train_centernet import build_parser, load_index, main  # noqa: PLC0415
+    from tools.train_centernet import build_parser, load_index, main, split_extra  # noqa: PLC0415
 
     _coco_falso(tmp_path / "coco", 4)
     _openimages_falso(tmp_path / "oi")
@@ -301,9 +301,17 @@ def test_el_v0_junta_las_dos_fuentes_mide_en_futbol_y_va_por_tandas(tmp_path):
     comun += ["--workers", "0", "--eval-every", "100", "--no-imagenet", "--device", "cpu"]
     comun += ["--licencias", "4,7,8"]
 
-    indice = load_index(build_parser().parse_args(comun), {4, 7, 8})
+    opciones = build_parser().parse_args(comun)
+    todas, _ = split_extra(tmp_path / "oi", 0)
+    indice = load_index(opciones, {4, 7, 8}, todas)
     assert len(indice) == 4 + 3 + 1  # las cuatro de COCO, la de fútbol tres veces y la otra
-    assert load_index(build_parser().parse_args(comun), {5})[0]["id"] == "a"
+    assert load_index(opciones, {5}, todas)[0]["id"] == "a"
+    # Las apartadas para medir salen del entrenamiento y se numeran seguidas de las fijas.
+    quedan, medir = split_extra(tmp_path / "oi", 1)
+    assert [e["id"] for e in quedan] == ["b"]
+    assert [i["file_name"] for i in medir["images"]] == ["img/a.jpg", "img/c.jpg"]
+    assert [i["id"] for i in medir["images"]] == [1, 2]
+    assert [(a["id"], a["image_id"]) for a in medir["annotations"]] == [(1, 1), (2, 2)]
 
     # Una tanda sin tiempo guarda y sale sin medir; la siguiente termina y mide en las dos.
     assert main([*comun, "--tanda-min", "0.000001"]) == 0
