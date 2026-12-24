@@ -71,7 +71,7 @@ def test_el_mosaico_llena_el_lienzo_y_las_cajas_caen_sobre_su_objeto():
     def armar(semilla: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         k = iter(range(100))
 
-        def draw():
+        def draw(_alto):
             img, cajas = _imagen_con_rectangulo(colores[next(k) % 3])
             return img, cajas, np.zeros((0, 4))
 
@@ -227,6 +227,28 @@ def test_el_dataset_da_imagen_y_mapas_con_la_forma_del_lienzo(tmp_path):
     assert float(objetivos["mask"].sum()) >= 1
 
 
+def test_una_foto_que_sale_pequena_se_lee_reducida_con_sus_cajas_en_su_sitio(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    img = np.zeros((480, 640, 3), np.uint8)
+    img[120:360, 200:280] = (0, 0, 255)  # rojo, en BGR
+    cv2.imwrite(str(tmp_path / "a.jpg"), img)
+    entrada = {"file": "a.jpg", "width": 640, "height": 480, "crowd": []}
+    entrada["boxes"] = [[200.0, 120.0, 80.0, 240.0]]
+    ds = CocoPersonMosaic([entrada], tmp_path, MosaicConfig(384, 1152))
+    for alto, lado in ((400, 480), (240, 240), (121, 240), (120, 120), (96, 120)):
+        leida, cajas, _ = ds._load(0, alto)  # noqa: SLF001
+        assert leida.shape[0] == lado
+        x, y, w, h = cajas[0]
+        assert (x / leida.shape[1], h / leida.shape[0]) == pytest.approx((200 / 640, 0.5))
+        dentro = leida[int(y) + 2 : int(y + h) - 2, int(x) + 2 : int(x + w) - 2]
+        assert (dentro[:, :, 2] > 200).mean() > 0.95
+    # Y el color llega bien a la red: rojo en el canal 0.
+    imagen, objetivos = ds[0]
+    centro = objetivos["mask"][0].nonzero()[0] * CENTERNET_STRIDE + 2
+    rojo, _, azul = imagen[:, centro[0], centro[1]].tolist()
+    assert rojo > azul + 60
+
+
 def test_el_entreno_guarda_evalua_y_reanuda(tmp_path):
     pytest.importorskip("faster_coco_eval")
     from tools.train_centernet import main  # noqa: PLC0415
@@ -263,3 +285,61 @@ def test_el_entreno_guarda_evalua_y_reanuda(tmp_path):
 
     assert main([*comun, "--max-steps", "3"]) == 0
     assert torch.load(salida / "last.pt")["step"] == 3
+
+
+def _openimages_falso(raiz: Path) -> None:
+    """Dos fotos para entrenar, una de fútbol, y una apartada para medir."""
+    cv2 = pytest.importorskip("cv2")
+    from tools.fetch_openimages import coco_format  # noqa: PLC0415
+
+    (raiz / "img").mkdir(parents=True)
+    entradas = []
+    for nombre, futbol in (("a", True), ("b", False), ("c", True)):
+        img, cajas = _imagen_con_rectangulo((50, 50, 200))
+        cv2.imwrite(str(raiz / "img" / f"{nombre}.jpg"), img)
+        entradas.append(
+            {"id": nombre, "file": f"img/{nombre}.jpg", "width": 160, "height": 120}
+            | {"boxes": cajas.tolist(), "crowd": [], "futbol": futbol}
+        )
+    (raiz / "person_train.json").write_text(json.dumps(entradas[:2]))
+    (raiz / "futbol_val.json").write_text(json.dumps(coco_format(entradas[2:])))
+
+
+def test_el_v0_junta_las_dos_fuentes_mide_en_futbol_y_va_por_tandas(tmp_path):
+    pytest.importorskip("faster_coco_eval")
+    from tools.fetch_openimages import split_extra  # noqa: PLC0415
+    from tools.train_centernet import build_parser, load_index, main  # noqa: PLC0415
+
+    _coco_falso(tmp_path / "coco", 4)
+    _openimages_falso(tmp_path / "oi")
+    val = tmp_path / "coco" / "annotations" / "instances_val2017.json"
+    datos = json.loads(val.read_text())
+    for i in datos["images"]:
+        i["license"] = 4 if i["id"] > 2 else 1  # las dos primeras no admiten uso comercial
+        if i["license"] == 1:
+            (tmp_path / "coco" / "val2017" / i["file_name"]).unlink()  # y por eso ni se bajan
+    val.write_text(json.dumps(datos))
+    comun = ["--data", str(tmp_path / "coco"), "--extra", str(tmp_path / "oi")]
+    comun += ["--out", str(tmp_path / "run"), "--hours", "1", "--batch", "2", "--canvas", "64x192"]
+    comun += ["--workers", "0", "--eval-every", "100", "--no-imagenet", "--device", "cpu"]
+    comun += ["--licencias", "4,7,8"]
+
+    opciones = build_parser().parse_args(comun)
+    todas, _ = split_extra(tmp_path / "oi", 0)
+    indice = load_index(opciones, {4, 7, 8}, todas)
+    assert len(indice) == 4 + 3 + 1  # las cuatro de COCO, la de fútbol tres veces y la otra
+    assert load_index(opciones, {5}, todas)[0]["id"] == "a"
+    # Las apartadas para medir salen del entrenamiento y se numeran seguidas de las fijas.
+    quedan, medir = split_extra(tmp_path / "oi", 1)
+    assert [e["id"] for e in quedan] == ["b"]
+    assert [i["file_name"] for i in medir["images"]] == ["img/a.jpg", "img/c.jpg"]
+    assert [i["id"] for i in medir["images"]] == [1, 2]
+    assert [(a["id"], a["image_id"]) for a in medir["annotations"]] == [(1, 1), (2, 2)]
+
+    # Una tanda sin tiempo guarda y sale sin medir; la siguiente termina y mide en las dos.
+    assert main([*comun, "--tanda-min", "0.000001"]) == 0
+    assert (tmp_path / "run" / "last.pt").exists()
+    assert not (tmp_path / "run" / "metrics.jsonl").exists()
+    assert main([*comun, "--max-steps", "2"]) == 0
+    linea = json.loads((tmp_path / "run" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert {"ap", "ap50", "ap_futbol", "ap50_futbol"} <= set(linea)

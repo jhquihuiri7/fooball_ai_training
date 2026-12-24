@@ -2,6 +2,7 @@
 
     uv run python tools/fetch_coco_person.py                # índice + val + todo train
     uv run python tools/fetch_coco_person.py --train 20000  # un subconjunto con semilla
+    uv run python tools/fetch_coco_person.py --licencias 4,7,8   # solo las que baja ML-61
 
 Deja en `datasets/coco2017/` (en .gitignore):
 
@@ -19,7 +20,8 @@ Por qué COCO y en qué términos: las anotaciones son CC BY 4.0 y cada imagen l
 licencia Flickr que eligió su autor; el 69 % de las imágenes con personas son NC. El ADR
 0002 acepta el preentreno COCO como riesgo residual (es el de `dfine_n_coco.pth`). El
 índice guarda la licencia por imagen para poder entrenar solo con las comerciales
-(`train_centernet.py --licencias 4,5,6,7,8`) si el propietario lo pide.
+(`train_centernet.py --licencias 4,5,6,7,8`) si el propietario lo pide. Con `--licencias`
+aquí ni siquiera se bajan las demás, tampoco de val2017: es lo que hace el v0 (ML-61).
 """
 
 from __future__ import annotations
@@ -99,6 +101,11 @@ def person_index(instances: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def only_licensed(images: list[dict[str, Any]], admitted: set[int]) -> list[dict[str, Any]]:
+    """Las imágenes con una licencia admitida; sin lista, todas."""
+    return [i for i in images if not admitted or i["license"] in admitted]
+
+
 def _bajar_o_fallar(par: tuple[str, Path]) -> int:
     try:
         return download(*par)
@@ -125,7 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--train", type=int, default=0, help="cuántas de train (0: todas)")
     p.add_argument("--val", type=int, default=500, help="primeras N de val2017 por id")
+    p.add_argument("--licencias", default="", help="ids Flickr que se bajan, p. ej. 4,7,8")
     o = p.parse_args(argv)
+    admitidas = {int(v) for v in o.licencias.split(",") if v}
 
     anotaciones = ROOT / "annotations"
     if not (anotaciones / "instances_train2017.json").exists():
@@ -136,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
                 z.extract(f"annotations/{nombre}", ROOT)
 
     val = json.loads((anotaciones / "instances_val2017.json").read_text())
-    ids_val = sorted(i["id"] for i in val["images"])[: o.val]
+    ids_val = sorted(i["id"] for i in only_licensed(val["images"], admitidas))[: o.val]
     nombres_val = {i["id"]: i["file_name"] for i in val["images"]}
     fallidas = _bajar_todas(
         [(f"{BASE}/val2017/{nombres_val[i]}", ROOT / "val2017" / nombres_val[i]) for i in ids_val],
@@ -149,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     (ROOT / "PROCEDENCIA.txt").write_text(
         PROVENANCE.format(n_train=len(indice), n_comercial=comerciales)
     )
-    orden = list(indice)
+    orden = only_licensed(indice, admitidas)
     random.Random(SEED).shuffle(orden)  # noqa: S311 - orden de bajada, no cripto
     if o.train:
         orden = orden[: o.train]

@@ -21,6 +21,12 @@ aunque el Mac vaya más lento de lo medido. Escribe en `--out`:
 
 La evaluación es la de `tools/dfine_dap.py` (ML-16): las primeras `--eval-n` imágenes de
 val2017 por id, con letterbox a 576x1920, AP COCO de `person`.
+
+El v0 que va en la app (ML-61) se entrena solo con fotos que admiten uso comercial: COCO con
+`--licencias 4,7,8` y, con `--extra`, las de `tools/fetch_openimages.py`. Con `--extra` se
+mide también el AP en las fotos de fútbol apartadas, y `best.pt` es el de mejor media de los
+dos. `--tanda-min` parte el entrenamiento en trozos de reloj, para las máquinas que cortan a
+la hora: cada tanda guarda y sale, y el mismo comando sigue donde quedó.
 """
 
 from __future__ import annotations
@@ -51,6 +57,7 @@ from ftrain.players.centernet_train import (
 )
 from ftrain.players.plan_b import CenterNetMnv4
 from tools.fetch_deim import Weights, download
+from tools.fetch_openimages import HELD_OUT, split_extra
 
 MNV4_IN1K = Weights(
     name="mobilenetv4_conv_small.e2400_r224_in1k.safetensors",
@@ -78,6 +85,8 @@ EMA_DECAY = 0.9998
 EMA_RAMP = 2000.0
 """Pasos de la rampa de la EMA: al principio sigue al modelo de cerca."""
 LOG_EVERY = 50
+PREFETCH = 2
+"""Lotes adelantados por proceso. Cada lote de 48 mosaicos ocupa unos 120 MB de /dev/shm."""
 EVAL_BATCH = 4
 
 
@@ -162,6 +171,27 @@ def _save(obj: Any, path: Path) -> None:
     tmp.replace(path)
 
 
+def load_index(
+    o: argparse.Namespace, admitted: set[int], extra: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """El índice de COCO más el de `--extra`, con las rutas absolutas y el peso del fútbol."""
+    indice = json.loads((o.data / "person_train2017.json").read_text())
+    if admitted:
+        indice = [e for e in indice if e["license"] in admitted]
+    for e in indice:
+        e["file"] = str((o.data / "train2017" / e["file"]).absolute())
+    for e in extra:
+        entrada = {**e, "file": str((o.extra / e["file"]).absolute())}
+        indice += [entrada] * (o.peso_futbol if e["futbol"] else 1)
+    return indice
+
+
+def default_device() -> str:
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data", type=Path, default=Path("datasets/coco2017"))
@@ -176,8 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--eval-n", type=int, default=500)
     p.add_argument("--ckpt-min", type=float, default=15.0)
     p.add_argument("--licencias", default="", help="ids Flickr admitidos, p. ej. 4,5,6,7,8")
+    p.add_argument("--extra", type=Path, help="lo que deja tools/fetch_openimages.py")
+    p.add_argument("--peso-futbol", type=int, default=3, help="veces que cuenta una de fútbol")
+    p.add_argument("--futbol-val", type=int, default=HELD_OUT, help="fotos de fútbol para medir")
+    p.add_argument("--tanda-min", type=float, default=0, help="minutos de esta tanda (0: todas)")
     p.add_argument("--no-imagenet", action="store_true", help="tronco sin preentrenar")
-    p.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
+    p.add_argument("--device", default=default_device())
     return p
 
 
@@ -188,12 +222,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
     o.out.mkdir(parents=True, exist_ok=True)
     device = torch.device(o.device)
     alto, ancho = (int(v) for v in o.canvas.split("x"))
-    indice = json.loads((o.data / "person_train2017.json").read_text())
-    if o.licencias:
-        admitidas = {int(v) for v in o.licencias.split(",")}
-        indice = [e for e in indice if e["license"] in admitidas]
+    admitidas = {int(v) for v in o.licencias.split(",") if v}
+    extra, medir_futbol = split_extra(o.extra, o.futbol_val) if o.extra else ([], None)
+    indice = load_index(o, admitidas, extra)
     gt = COCO(str(o.data / "annotations" / "instances_val2017.json"))
-    ids_val = sorted(gt.getImgIds())[: o.eval_n]
+    ids_val = [
+        i for i in sorted(gt.getImgIds()) if not admitidas or gt.imgs[i]["license"] in admitidas
+    ]
+    ids_val = ids_val[: o.eval_n]
+    gt_futbol = COCO(medir_futbol) if medir_futbol else None
 
     model = CenterNetMnv4()
     ultimo = o.out / "last.pt"
@@ -204,14 +241,22 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
         init_for_training(model)
     else:
         model.load_state_dict(estado["model"])
-    model.to(device).train()
+    # En CUDA las convoluciones van más rápido con los canales al final; en MPS, más lento. Y la red
+    # corre en fp16, con las pérdidas en fp32: en la L4 lo que frena es la GPU, no leer las fotos.
+    en_cuda = device.type == "cuda"
+    torch.backends.cudnn.benchmark = en_cuda
+    formato = torch.channels_last if en_cuda else torch.contiguous_format
+    model.to(device, memory_format=formato).train()
     ema = Ema(model, EMA_DECAY, EMA_RAMP)
     opt = torch.optim.AdamW(model.parameters(), lr=o.lr, weight_decay=WEIGHT_DECAY)
+    escalador = torch.amp.GradScaler(device.type, enabled=en_cuda)
     paso, gastado, mejor = 0, 0.0, -1.0
     if estado is not None:
         ema.module.load_state_dict(estado["ema"])
         ema.updates = estado["ema_updates"]
         opt.load_state_dict(estado["opt"])
+        if en_cuda and estado.get("scaler"):
+            escalador.load_state_dict(estado["scaler"])
         paso, gastado, mejor = estado["step"], estado["elapsed"], estado["best_ap"]
         print(f"reanuda en el paso {paso} ({gastado / 3600:.2f} h gastadas)", flush=True)
     presupuesto = o.hours * 3600
@@ -223,6 +268,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
                 "ema": ema.module.state_dict(),
                 "ema_updates": ema.updates,
                 "opt": opt.state_dict(),
+                "scaler": escalador.state_dict(),
                 "step": paso,
                 "elapsed": gastado + time.monotonic() - t0,
                 "best_ap": mejor,
@@ -234,16 +280,22 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
         nonlocal mejor
         t = time.monotonic()
         m = evaluate(ema.module, gt, o.data / "val2017", ids_val, device)
+        nota = m["ap"]
+        if gt_futbol is not None:
+            f = evaluate(ema.module, gt_futbol, o.extra, sorted(gt_futbol.getImgIds()), device)
+            m |= {f"{k}_futbol": v for k, v in f.items()}
+            nota = (m["ap"] + f["ap"]) / 2
         linea = {"step": paso, "hours": (gastado + time.monotonic() - t0) / 3600, **m}
         with (o.out / "metrics.jsonl").open("a") as fh:
             fh.write(json.dumps(linea) + "\n")
-        if m["ap"] > mejor:
-            mejor = m["ap"]
+        if nota > mejor:
+            mejor = nota
             _save(
                 {k: v.detach().cpu() for k, v in ema.module.state_dict().items()}, o.out / "best.pt"
             )
         print(
             f"eval paso {paso}: AP person {m['ap']:.4f} AP50 {m['ap50']:.4f} "
+            f"fútbol {m.get('ap_futbol', 0):.4f} AP50 {m.get('ap50_futbol', 0):.4f} "
             f"(mejor {mejor:.4f}, {time.monotonic() - t:.0f} s)",
             flush=True,
         )
@@ -262,7 +314,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
             num_workers=o.workers,
             drop_last=True,
             worker_init_fn=_worker_init,
-            prefetch_factor=4 if o.workers else None,
+            prefetch_factor=PREFETCH if o.workers else None,
+            pin_memory=en_cuda,
         )
         t_log, imgs_log = time.monotonic(), 0
         for imagenes, objetivos in cargador:
@@ -270,16 +323,24 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915 
             if progreso >= 1 or (o.max_steps and paso >= o.max_steps):
                 terminado = True
                 break
+            if o.tanda_min and time.monotonic() - t0 >= o.tanda_min * 60:
+                guardar()
+                print(f"tanda hecha en el paso {paso}: el mismo comando sigue", flush=True)
+                return 0
             lr = lr_at(paso, progreso, o.lr)
             for g in opt.param_groups:
                 g["lr"] = lr
-            x = imagenes.to(device).float() * PIXEL_SCALE
-            objetivos_dev = {k: v.to(device) for k, v in objetivos.items()}
-            perdida, partes = centernet_loss(model(x), objetivos_dev)
+            x = imagenes.to(device, non_blocking=True, memory_format=formato).float() * PIXEL_SCALE
+            objetivos_dev = {k: v.to(device, non_blocking=True) for k, v in objetivos.items()}
+            with torch.autocast(device.type, torch.float16, enabled=en_cuda):
+                salidas = model(x)
+            perdida, partes = centernet_loss(salidas, objetivos_dev)
             opt.zero_grad(set_to_none=True)
-            perdida.backward()
+            escalador.scale(perdida).backward()
+            escalador.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
-            opt.step()
+            escalador.step(opt)
+            escalador.update()
             ema.update(model)
             paso += 1
             imgs_log += len(imagenes)

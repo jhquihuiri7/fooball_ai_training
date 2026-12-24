@@ -184,17 +184,18 @@ def _clip_boxes(
 
 
 Sample = tuple[np.ndarray, np.ndarray, np.ndarray]
-"""(imagen RGB uint8 HxWx3, cajas xywh, cajas de multitud xywh) en píxeles de la imagen."""
+"""(imagen uint8 HxWx3, cajas xywh, cajas de multitud xywh) en píxeles de la imagen."""
 
 
 def row_mosaic(
-    draw: Callable[[], Sample],
+    draw: Callable[[int], Sample],
     config: MosaicConfig,
     rng: np.random.Generator,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Llena un lienzo con imágenes en fila, cada una a una escala al azar.
 
-    `draw()` da la siguiente imagen. Devuelve el lienzo RGB uint8, las cajas xyxy que cuentan
+    `draw(alto)` da la siguiente imagen, sabiendo a cuántos píxeles de alto va a quedar para no
+    decodificarla entera si va a salir pequeña. Devuelve el lienzo uint8, las cajas xyxy que cuentan
     y las que se ignoran (multitudes y cajas que quedan visibles en menos de
     `CENTERNET_MIN_VISIBLE` o por debajo de `CENTERNET_MIN_BOX_PX`), en píxeles del lienzo.
     """
@@ -205,10 +206,10 @@ def row_mosaic(
     buenas, ignoradas = [], []
     x = 0
     while x < ancho:
-        imagen, cajas, multitud = draw()
         rel = math.exp(
             rng.uniform(math.log(config.min_rel_height), math.log(config.max_rel_height))
         )
+        imagen, cajas, multitud = draw(round(alto * rel))
         escala = alto * rel / imagen.shape[0]
         nw = max(1, round(imagen.shape[1] * escala))
         nh = max(1, round(imagen.shape[0] * escala))
@@ -244,11 +245,11 @@ def row_mosaic(
 def hsv_jitter(
     image: np.ndarray, rng: np.random.Generator, gains: tuple[float, float, float]
 ) -> np.ndarray:
-    """Tono, saturación y brillo con ganancias al azar en [1-g, 1+g] (el de YOLO)."""
+    """De BGR a RGB, con tono, saturación y brillo al azar en [1-g, 1+g] (el de YOLO)."""
     import cv2  # noqa: PLC0415 - grupo train
 
     r = rng.uniform(-1, 1, 3) * np.asarray(gains) + 1
-    h, s, v = cv2.split(cv2.cvtColor(image, cv2.COLOR_RGB2HSV))
+    h, s, v = cv2.split(cv2.cvtColor(image, cv2.COLOR_BGR2HSV))
     lut = np.arange(256, dtype=np.float64)
     h = cv2.LUT(h, ((lut * r[0]) % 180).astype(np.uint8))
     s = cv2.LUT(s, np.clip(lut * r[1], 0, 255).astype(np.uint8))
