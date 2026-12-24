@@ -15,16 +15,18 @@ import numpy as np
 from ftrain.constants import (
     GATE_BANDS_PX,
     GATE_CENTER_SHIFT_PX,
+    GATE_FAR_PX,
     GATE_MIN_BOXES,
     GATE_RECALL_DROP,
     GATE_SCORE,
+    GATE_SCORES,
 )
 from ftrain.eval.detection import Detection, Truth, match_image
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-__all__ = ["Gate", "band_label", "band_of", "detections_of", "truths_of"]
+__all__ = ["ByScore", "Gate", "band_label", "band_of", "detections_of", "truths_of"]
 
 PERSON = "player"
 
@@ -67,6 +69,37 @@ def detections_of(image: str, outputs: Mapping[str, np.ndarray]) -> list[Detecti
         for c, s in zip(cajas[0].tolist(), scores[0].tolist(), strict=True)
         if c[2] > c[0] and c[3] > c[1]
     ]
+
+
+@dataclass
+class ByScore:
+    """Cuánto acierta en unas fotos según la confianza que se pida."""
+
+    boxes: list[bool] = field(default_factory=list)
+    """Una por persona anotada: si es de las lejanas."""
+    seen: list[tuple[float, bool | None]] = field(default_factory=list)
+    """Una por detección: su confianza y, si acierta, si esa persona es de las lejanas."""
+
+    def add(self, truths: list[Truth], detections: list[Detection]) -> None:
+        self.boxes += [_far(t) for t in truths]
+        for d, t in match_image(truths, detections, by_class=False):
+            self.seen.append((d.score, None if t is None else _far(t)))
+
+    def report(self) -> dict[str, dict[str, float]]:
+        salida = {}
+        for umbral in GATE_SCORES:
+            vistas = [lejos for score, lejos in self.seen if score >= umbral]
+            aciertos = [lejos for lejos in vistas if lejos is not None]
+            salida[f"{umbral:.2f}"] = {
+                "recall": round(len(aciertos) / max(1, len(self.boxes)), 4),
+                "recall_lejos": round(sum(aciertos) / max(1, sum(self.boxes)), 4),
+                "precision": round(len(aciertos) / max(1, len(vistas)), 4),
+            }
+        return salida
+
+
+def _far(truth: Truth) -> bool:
+    return truth.box[3] - truth.box[1] < GATE_FAR_PX
 
 
 def _center(box: tuple[float, float, float, float]) -> np.ndarray:

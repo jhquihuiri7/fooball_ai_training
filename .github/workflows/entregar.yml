@@ -3,7 +3,9 @@
 # Se lanza al subir un cambio en entregas/, que dice qué entrenamiento se entrega. Corre en un Mac
 # de GitHub porque Core ML solo predice en macOS. Google le da un acceso de minutos al bucket del
 # entrenamiento, de solo lectura y sin claves (tools/cloudrun.sh github). La entrega queda como
-# artefacto de la ejecución; si una puerta no pasa, el trabajo falla y solo queda el informe.
+# artefacto de la ejecución; si una puerta no pasa, el trabajo falla y solo queda el informe. Si
+# pasan todas, queda también en una rama suelta, `entrega/<modelo>-<versión>`: un artefacto caduca a
+# los 30 días y pide sesión, y de ahí la cogen football-ai y la app.
 name: entregar
 
 on:
@@ -44,3 +46,22 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with: {name: entrega, path: dist, retention-days: 30}
+
+  # Aparte, porque es el único que escribe en el repositorio: no ejecuta nada de fuera.
+  rama:
+    needs: jugadores
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {actions: read, contents: write}
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name entrega --dir entrega
+      - working-directory: entrega
+        run: |
+          version=$(sed -n 's/^    version: *"\{0,1\}\([0-9.]*\).*/\1/p' registry.yaml)
+          rama="entrega/players-v$version"
+          git init -q -b "$rama"
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Entrega de $GITHUB_SHA (ejecución $GITHUB_RUN_ID)"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$rama"

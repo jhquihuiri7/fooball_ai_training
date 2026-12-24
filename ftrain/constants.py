@@ -215,6 +215,12 @@ GATE_BANDS_PX: Final = (32.0, 64.0, 128.0)
 """Píxeles de alto, en la entrada del modelo, que separan las bandas. Hacen de distancia mientras
 no haya partidos propios anotados: a 1x, una persona mide 32 px a unos 75 m, 64 a 37 y 128 a 19."""
 
+GATE_FAR_PX: Final = 64.0
+"""Píxeles de alto por debajo de los que una persona cuenta como lejana en el informe."""
+
+GATE_SCORES: Final = (0.2, 0.25, 0.3, 0.35, 0.4, 0.5)
+"""Confianzas a las que el informe dice cuánto acierta, para poder elegir la de la app."""
+
 GATE_RECALL_DROP: Final = 0.02
 """Lo más que puede bajar el recall de una banda al pasar de fp32 a fp16."""
 

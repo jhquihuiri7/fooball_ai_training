@@ -66,7 +66,7 @@ from ftrain.export.parity import (
     ort_predictor,
     torch_predictor,
 )
-from ftrain.players.gate import Gate, detections_of, truths_of
+from ftrain.players.gate import ByScore, Gate, detections_of, truths_of
 from tools import golden
 
 if TYPE_CHECKING:
@@ -173,21 +173,25 @@ def measure(
     que no pasa."""
     puertas = {m: Gate() for m in engines if m.startswith("coreml")}
     huecos: dict[str, float] = {}
-    informe: dict[str, Any] = {"fotos": 0, "ap": {}}
+    informe: dict[str, Any] = {"fotos": 0, "ap": {}, "umbrales": {}}
     for conjunto in SETS:
         resultados: dict[str, list[dict[str, Any]]] = {m: [] for m in engines if m != "onnx"}
+        umbrales = ByScore()
         for nombre, ident, lienzo, escala, cajas in photos(folder, conjunto):
             salidas = {m: predecir({input_name: lienzo}) for m, predecir in engines.items()}
             huecos = largest_gap(salidas["torch"], salidas["onnx"], huecos)
             vistas = {m: detections_of(nombre, salidas[m]) for m in resultados}
+            anotadas = truths_of(nombre, cajas, escala)
+            umbrales.add(anotadas, vistas["torch"])
             for m, puerta in puertas.items():
-                puerta.add(truths_of(nombre, cajas, escala), vistas["torch"], vistas[m])
+                puerta.add(anotadas, vistas["torch"], vistas[m])
             for m, dets in vistas.items():
                 resultados[m] += _as_results(dets, ident, escala)
             informe["fotos"] += 1
         informe["ap"][conjunto] = {
             m: average_precision(folder, conjunto, r) for m, r in resultados.items()
         }
+        informe["umbrales"][conjunto] = umbrales.report()
     informe["torch_onnx_max"] = huecos
     informe["fp16"] = {m: p.report() for m, p in puertas.items()}
     fallos = [f"{m}: {f}" for m, p in puertas.items() for f in p.violations()]

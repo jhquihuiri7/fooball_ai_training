@@ -10,7 +10,7 @@ import pytest
 
 from ftrain.constants import CENTERNET_STRIDE, PLAYER_INPUT_H, PLAYER_INPUT_W
 from ftrain.eval.detection import Detection
-from ftrain.players.gate import Gate, band_label, band_of, truths_of
+from ftrain.players.gate import ByScore, Gate, band_label, band_of, truths_of
 
 
 def _vista(foto: str, caja: tuple[float, ...], score: float = 0.9) -> Detection:
@@ -56,6 +56,18 @@ def test_lo_que_la_app_no_usaria_no_cuenta_y_no_ver_nada_no_pasa():
     puerta.add(truths_of("a", [[0, 0, 20, 28]], 1.0), flojas, flojas)
     assert puerta.report()["bandas"]["0-32 px"]["recall"] == 0
     assert puerta.violations() == ["no hay ninguna caja que comparar"]
+
+
+def test_pedir_mas_confianza_quita_inventos_y_tambien_gente():
+    # Una persona lejana vista a 0,22, una cercana a 0,9 y un invento a 0,28.
+    cuenta = ByScore()
+    verdad = truths_of("a", [[0, 0, 20, 40], [300, 0, 60, 200]], 1.0)
+    vistas = [((0, 0, 20, 40), 0.22), ((300, 0, 360, 200), 0.9), ((600, 0, 640, 90), 0.28)]
+    cuenta.add(verdad, [_vista("a", caja, score) for caja, score in vistas])
+    dicho = cuenta.report()
+    assert dicho["0.20"] == {"recall": 1.0, "recall_lejos": 1.0, "precision": 0.6667}
+    assert dicho["0.25"] == {"recall": 0.5, "recall_lejos": 0.0, "precision": 0.5}
+    assert dicho["0.30"] == {"recall": 0.5, "recall_lejos": 0.0, "precision": 1.0}
 
 
 def _mapas(cajas: list[tuple[int, int, int, int]]) -> dict[str, np.ndarray]:
@@ -110,6 +122,7 @@ def test_se_mide_sobre_las_fotos_y_un_motor_que_ve_menos_no_pasa(medir):
     assert fallos == []
     assert informe["fotos"] == 62
     assert informe["ap"]["coco"]["torch"]["ap"] == pytest.approx(1.0)
+    assert informe["umbrales"]["futbol"]["0.50"]["recall"] == 1.0
     assert informe["fp16"]["coreml_cpu_only"]["bandas"] == {
         "64-128 px": {"cajas": 62, "recall": 1.0, "baja": 0.0}
     }
