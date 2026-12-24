@@ -205,6 +205,27 @@ EVAL_BOOTSTRAP_SEED: Final = 2026
 """Semilla del bootstrap: el informe tiene que ser reproducible."""
 
 # --------------------------------------------------------------------------- #
+# Las puertas del export de jugadores (ML-35, ADR 0020)
+# --------------------------------------------------------------------------- #
+
+GATE_SCORE: Final = 0.25
+"""Confianza desde la que la app usa una detección: el `PLAYER_CONF_THRESHOLD` de football-ai."""
+
+GATE_BANDS_PX: Final = (32.0, 64.0, 128.0)
+"""Píxeles de alto, en la entrada del modelo, que separan las bandas. Hacen de distancia mientras
+no haya partidos propios anotados: a 1x, una persona mide 32 px a unos 75 m, 64 a 37 y 128 a 19."""
+
+GATE_RECALL_DROP: Final = 0.02
+"""Lo más que puede bajar el recall de una banda al pasar de fp32 a fp16."""
+
+GATE_CENTER_SHIFT_PX: Final = 1.0
+"""Píxeles que se puede mover el centro de una caja, en mediana, al pasar de fp32 a fp16."""
+
+GATE_MIN_BOXES: Final = 50
+"""Cajas anotadas con las que una banda cuenta para la puerta: con menos, una sola detección ya
+son más de los 2 puntos."""
+
+# --------------------------------------------------------------------------- #
 # Eventos aprendidos N3 (ML-48, ADR 0004)
 # --------------------------------------------------------------------------- #
 

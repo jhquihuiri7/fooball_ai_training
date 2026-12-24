@@ -28,14 +28,17 @@ __all__ = [
     "ParityError",
     "compare_lotes",
     "compare_outputs",
+    "coreml_predictor",
     "detector_metrics",
     "evaluate",
     "heatmap_metrics",
+    "ort_predictor",
     "run_coreml",
     "run_ort",
     "run_torch",
     "seeded_batch",
     "spotter_metrics",
+    "torch_predictor",
 ]
 
 TORCH_ORT_ATOL: Final = 1e-3
@@ -49,6 +52,10 @@ DETECTOR_SCORE: Final = 0.3
 
 DETECTOR_MATCH_TOL: Final = 0.01
 """Distancia máxima entre centros, normalizada al lado, para casar dos detecciones."""
+
+
+type Predictor = Callable[[Mapping[str, np.ndarray]], dict[str, np.ndarray]]
+"""De una muestra en crudo a las salidas del modelo, por nombre."""
 
 
 class ParityError(ValueError):
@@ -262,59 +269,50 @@ def _as_float(spec: ExportSpec, muestra: Mapping[str, np.ndarray]) -> dict[str, 
     return feeds
 
 
-def run_torch(
-    module: Any, spec: ExportSpec, lote: Sequence[Mapping[str, np.ndarray]]
-) -> list[dict[str, np.ndarray]]:
+def torch_predictor(module: Any, spec: ExportSpec) -> Predictor:
+    """Predice con torch fp32, de una muestra en una."""
     import torch  # noqa: PLC0415 — perezoso adrede (grupo train)
 
     module = module.eval()
-    resultados: list[dict[str, np.ndarray]] = []
-    with torch.no_grad():
-        for muestra in lote:
-            feeds = _as_float(spec, muestra)
+
+    def predecir(muestra: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
+        feeds = _as_float(spec, muestra)
+        with torch.no_grad():
             salidas = module(*(torch.from_numpy(feeds[e.name]) for e in spec.inputs))
-            if not isinstance(salidas, (tuple, list)):
-                salidas = (salidas,)
-            if len(salidas) != len(spec.output_names):
-                msg = (
-                    f"el modelo devuelve {len(salidas)} salidas y el spec declara "
-                    f"{len(spec.output_names)}"
-                )
-                raise ParityError(msg)
-            resultados.append(
-                {
-                    nombre: salida.detach().cpu().numpy().astype(np.float32)
-                    for nombre, salida in zip(spec.output_names, salidas, strict=True)
-                }
+        if not isinstance(salidas, (tuple, list)):
+            salidas = (salidas,)
+        if len(salidas) != len(spec.output_names):
+            msg = (
+                f"el modelo devuelve {len(salidas)} salidas y el spec declara "
+                f"{len(spec.output_names)}"
             )
-    return resultados
+            raise ParityError(msg)
+        return {
+            nombre: salida.detach().cpu().numpy().astype(np.float32)
+            for nombre, salida in zip(spec.output_names, salidas, strict=True)
+        }
+
+    return predecir
 
 
-def run_ort(
-    onnx_path: Path, spec: ExportSpec, lote: Sequence[Mapping[str, np.ndarray]]
-) -> list[dict[str, np.ndarray]]:
+def ort_predictor(onnx_path: Path, spec: ExportSpec) -> Predictor:
+    """Predice con onnxruntime en la CPU; la sesión se abre una vez."""
     import onnxruntime as ort  # noqa: PLC0415 — junto a su consumidor
 
     sesion = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
     nombres = [salida.name for salida in sesion.get_outputs()]
-    resultados: list[dict[str, np.ndarray]] = []
-    for muestra in lote:
+
+    def predecir(muestra: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
         salidas = sesion.run(None, _as_float(spec, muestra))
-        resultados.append(
-            {
-                nombre: np.asarray(salida, dtype=np.float32)
-                for nombre, salida in zip(nombres, salidas, strict=True)
-            }
-        )
-    return resultados
+        return {
+            nombre: np.asarray(salida, dtype=np.float32)
+            for nombre, salida in zip(nombres, salidas, strict=True)
+        }
+
+    return predecir
 
 
-def run_coreml(
-    package: Path,
-    spec: ExportSpec,
-    lote: Sequence[Mapping[str, np.ndarray]],
-    compute_units: str,
-) -> list[dict[str, np.ndarray]]:
+def coreml_predictor(package: Path, spec: ExportSpec, compute_units: str) -> Predictor:
     """Predice con Core ML; `compute_units` es "cpu_and_ne" o "cpu_only" (solo macOS)."""
     import coremltools as ct  # noqa: PLC0415 — perezoso adrede (grupo apple)
     from PIL import Image  # noqa: PLC0415 — llega con coremltools
@@ -332,8 +330,8 @@ def run_coreml(
             raise ParityError(msg)
 
     modelo = ct.models.MLModel(str(package), compute_units=unidades[compute_units])
-    resultados: list[dict[str, np.ndarray]] = []
-    for muestra in lote:
+
+    def predecir(muestra: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
         feeds: dict[str, Any] = {}
         for entrada in spec.inputs:
             cruda = muestra[entrada.name]
@@ -341,10 +339,30 @@ def run_coreml(
                 Image.fromarray(cruda, "RGB") if entrada.kind == "image" else cruda
             )
         salidas = modelo.predict(feeds)
-        resultados.append(
-            {nombre: np.asarray(valor, dtype=np.float32) for nombre, valor in salidas.items()}
-        )
-    return resultados
+        return {nombre: np.asarray(valor, dtype=np.float32) for nombre, valor in salidas.items()}
+
+    return predecir
+
+
+def run_torch(
+    module: Any, spec: ExportSpec, lote: Sequence[Mapping[str, np.ndarray]]
+) -> list[dict[str, np.ndarray]]:
+    return [*map(torch_predictor(module, spec), lote)]
+
+
+def run_ort(
+    onnx_path: Path, spec: ExportSpec, lote: Sequence[Mapping[str, np.ndarray]]
+) -> list[dict[str, np.ndarray]]:
+    return [*map(ort_predictor(onnx_path, spec), lote)]
+
+
+def run_coreml(
+    package: Path,
+    spec: ExportSpec,
+    lote: Sequence[Mapping[str, np.ndarray]],
+    compute_units: str,
+) -> list[dict[str, np.ndarray]]:
+    return [*map(coreml_predictor(package, spec, compute_units), lote)]
 
 
 # --------------------------------------------------------------------------- #

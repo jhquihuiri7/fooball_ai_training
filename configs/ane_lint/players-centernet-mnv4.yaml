@@ -1,0 +1,11 @@
+# Lista blanca de ane_lint para CenterNet-MNv4 (ML-35).
+#
+# No hay cola: el modelo entrega los mapas crudos y los picos los busca Swift en la CPU.
+cola: []
+
+# La última conv del heatmap da un canal por clase, y las clases son tres. Es una sola op, la que
+# va antes de la sigmoide; ensancharla a 16 solo añadiría 13 canales que nadie lee.
+exentos:
+  - conv2d_50_cast_fp16
+
+permitidos: []
