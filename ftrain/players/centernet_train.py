@@ -182,26 +182,35 @@ class CocoPersonMosaic(Dataset):
     def __len__(self) -> int:
         return len(self.entries)
 
-    def _load(self, i: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _load(self, i: int, height: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """La imagen en BGR y sus cajas. Si va a quedar a la mitad o menos, el JPEG se decodifica
+        ya reducido: es lo que más tarda, y dos de cada tres salen así."""
         import cv2  # noqa: PLC0415 - grupo train
 
         e = self.entries[i]
-        bgr = cv2.imread(str(self.images / e["file"]), cv2.IMREAD_COLOR)
+        modo = cv2.IMREAD_COLOR
+        if e["height"] >= 4 * height:
+            modo = cv2.IMREAD_REDUCED_COLOR_4
+        elif e["height"] >= 2 * height:
+            modo = cv2.IMREAD_REDUCED_COLOR_2
+        bgr = cv2.imread(str(self.images / e["file"]), modo)
         if bgr is None:
             msg = f"no se puede leer {self.images / e['file']}"
             raise OSError(msg)
+        sy, sx = bgr.shape[0] / e["height"], bgr.shape[1] / e["width"]
+        escala = np.array([sx, sy, sx, sy])
         return (
-            cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB),
-            np.asarray(e["boxes"], np.float64).reshape(-1, 4),
-            np.asarray(e["crowd"], np.float64).reshape(-1, 4),
+            bgr,
+            np.asarray(e["boxes"], np.float64).reshape(-1, 4) * escala,
+            np.asarray(e["crowd"], np.float64).reshape(-1, 4) * escala,
         )
 
     def __getitem__(self, i: int) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         rng = np.random.default_rng()
         siguiente = iter([i])
 
-        def draw() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-            return self._load(next(siguiente, int(rng.integers(len(self.entries)))))
+        def draw(height: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+            return self._load(next(siguiente, int(rng.integers(len(self.entries)))), height)
 
         lienzo, cajas, ignoradas = row_mosaic(draw, self.config, rng)
         lienzo = hsv_jitter(lienzo, rng, HSV_GAINS)

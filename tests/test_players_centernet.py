@@ -71,7 +71,7 @@ def test_el_mosaico_llena_el_lienzo_y_las_cajas_caen_sobre_su_objeto():
     def armar(semilla: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         k = iter(range(100))
 
-        def draw():
+        def draw(_alto):
             img, cajas = _imagen_con_rectangulo(colores[next(k) % 3])
             return img, cajas, np.zeros((0, 4))
 
@@ -225,6 +225,28 @@ def test_el_dataset_da_imagen_y_mapas_con_la_forma_del_lienzo(tmp_path):
     assert tuple(imagen.shape) == (3, 64, 192)
     assert tuple(objetivos["heatmap"].shape) == (3, 16, 48)
     assert float(objetivos["mask"].sum()) >= 1
+
+
+def test_una_foto_que_sale_pequena_se_lee_reducida_con_sus_cajas_en_su_sitio(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    img = np.zeros((480, 640, 3), np.uint8)
+    img[120:360, 200:280] = (0, 0, 255)  # rojo, en BGR
+    cv2.imwrite(str(tmp_path / "a.jpg"), img)
+    entrada = {"file": "a.jpg", "width": 640, "height": 480, "crowd": []}
+    entrada["boxes"] = [[200.0, 120.0, 80.0, 240.0]]
+    ds = CocoPersonMosaic([entrada], tmp_path, MosaicConfig(384, 1152))
+    for alto, lado in ((400, 480), (240, 240), (121, 240), (120, 120), (96, 120)):
+        leida, cajas, _ = ds._load(0, alto)  # noqa: SLF001
+        assert leida.shape[0] == lado
+        x, y, w, h = cajas[0]
+        assert (x / leida.shape[1], h / leida.shape[0]) == pytest.approx((200 / 640, 0.5))
+        dentro = leida[int(y) + 2 : int(y + h) - 2, int(x) + 2 : int(x + w) - 2]
+        assert (dentro[:, :, 2] > 200).mean() > 0.95
+    # Y el color llega bien a la red: rojo en el canal 0.
+    imagen, objetivos = ds[0]
+    centro = objetivos["mask"][0].nonzero()[0] * CENTERNET_STRIDE + 2
+    rojo, _, azul = imagen[:, centro[0], centro[1]].tolist()
+    assert rojo > azul + 60
 
 
 def test_el_entreno_guarda_evalua_y_reanuda(tmp_path):
