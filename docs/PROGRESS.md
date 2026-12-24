@@ -16,7 +16,7 @@ aquí. Las que no llevan marca están ⬜.
 | ML-E1 | Infraestructura y contrato del repo | ML-01 ✅ · ML-02 ✅ · ML-03 ✅ · ML-04 🚧 · ML-05 ✅ · ML-59 🚧 |
 | ML-E2 | Campaña de datos: grabación, ingesta, extracción y anotación | ML-06 ✅ · ML-07 ✅ · ML-08 · ML-17 · ML-18 · ML-19 ✅ · ML-20 · ML-21 ✅ · ML-22 ✅ · ML-23 · ML-58 |
 | ML-E3 | Autoanotación (el maestro es rfdetr-small) y players-v0/v1 | ML-24 ✅ · ML-25 · ML-26 ✅ · ML-27 · ML-28 · ML-29 ✖ · ML-30 ✖ · ML-31 |
-| ML-E4 | Jugadores: CenterNet-MNv4 a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 ✖ · ML-35 |
+| ML-E4 | Jugadores: CenterNet-MNv4 a 1920×576 | ML-15 ✅ · ML-16 ✅ · ML-61 ✅ · ML-60 🚧 · ML-32 · ML-33 · ML-34 ✖ · ML-35 |
 | ML-E5 | Balón: heatmap ROI-lite de 3 frames en gris | ML-14 ✅ · ML-36 ✅ · ML-37 · ML-38 · ML-39 · ML-40 · ML-41 · ML-42 |
 | ML-E6 | Export a Core ML y validación | ML-09 ✅ · ML-10 ✅ · ML-11 ✅ · ML-12 ✅ · ML-13 ✅ · ML-43 · ML-45 |
 | ML-E7 | Spikes de modelo en el iPhone 17 | SPK-50 · SPK-51 · SPK-52 · SPK-53 🚧 · SPK-54 · SPK-56 |
@@ -36,6 +36,35 @@ aquí. Las que no llevan marca están ⬜.
 | T6 | Verificación numérica torch vs onnxruntime (< 1e-3) | ✅ **9,54e-06** |
 
 ---
+
+## 2026-12-24 · ML-61 — players-v0 con fotos de uso comercial, en Cloud Run · ✅
+
+La pidió Jhonatan el 2026-12-23: un detector que se pueda vender, sin `rfdetr-small`, sin Vertex AI y con un
+tope de 5 USD (ADR 0039 del repo de detección).
+
+- **Datos, v1:** 47.694 fotos con gente, todas con licencia que admite uso comercial: unas 30.000 de Open
+  Images y el resto de COCO, con la cita de cada una en `ATRIBUCION.csv`. Otras 492 se apartan para medir, 292
+  de ellas de fútbol.
+- **Entrenamiento:** CenterNet-MNv4 a 1920×576, 23.900 pasos en 1,6 h de una L4, a 209 fotos por segundo y en
+  dos tandas.
+- **Gasto: 3,18 USD como mucho,** con la descarga de las fotos, las pruebas y las dos tandas.
+
+| Paso | AP persona, COCO | AP50 | AP persona, fútbol | AP50 |
+|---|---|---|---|---|
+| 4.000 | 0,226 | 0,475 | 0,283 | 0,565 |
+| **8.000** | **0,263** | **0,508** | **0,325** | **0,605** |
+| 12.000 | 0,232 | 0,467 | 0,336 | 0,610 |
+| 16.000 | 0,246 | 0,493 | 0,340 | 0,609 |
+| 20.000 | 0,251 | 0,493 | 0,336 | 0,601 |
+| 23.900 | 0,252 | 0,492 | 0,331 | 0,590 |
+
+- **Se queda el del paso 8.000,** el de mejor media de los dos AP. Desde ahí no mejora: más pasos con estas
+  fotos no lo arreglan. Lo que falta son datos propios, partidos grabados con el soporte (ML-31 y ML-32).
+- **Solo sabe «persona»:** todo sale como `player`. Porteros y árbitros llegan con esos datos.
+
+**Queda fuera:** las citas de las fotos en la app, que hacen falta antes del piloto.
+
+**Siguiente paso:** ML-35, entregarlo.
 
 ## 2026-11-04 · ADR 0037 enmendado: rfdetr-small es el maestro · ML-29, ML-30 y ML-34 ✖
 
