@@ -263,3 +263,52 @@ def test_el_entreno_guarda_evalua_y_reanuda(tmp_path):
 
     assert main([*comun, "--max-steps", "3"]) == 0
     assert torch.load(salida / "last.pt")["step"] == 3
+
+
+def _openimages_falso(raiz: Path) -> None:
+    """Dos fotos para entrenar, una de fútbol, y una apartada para medir."""
+    cv2 = pytest.importorskip("cv2")
+    from tools.fetch_openimages import coco_format  # noqa: PLC0415
+
+    (raiz / "img").mkdir(parents=True)
+    entradas = []
+    for nombre, futbol in (("a", True), ("b", False), ("c", True)):
+        img, cajas = _imagen_con_rectangulo((50, 50, 200))
+        cv2.imwrite(str(raiz / "img" / f"{nombre}.jpg"), img)
+        entradas.append(
+            {"id": nombre, "file": f"img/{nombre}.jpg", "width": 160, "height": 120}
+            | {"boxes": cajas.tolist(), "crowd": [], "futbol": futbol}
+        )
+    (raiz / "person_train.json").write_text(json.dumps(entradas[:2]))
+    (raiz / "futbol_val.json").write_text(json.dumps(coco_format(entradas[2:])))
+
+
+def test_el_v0_junta_las_dos_fuentes_mide_en_futbol_y_va_por_tandas(tmp_path):
+    pytest.importorskip("faster_coco_eval")
+    from tools.train_centernet import build_parser, load_index, main  # noqa: PLC0415
+
+    _coco_falso(tmp_path / "coco", 4)
+    _openimages_falso(tmp_path / "oi")
+    val = tmp_path / "coco" / "annotations" / "instances_val2017.json"
+    datos = json.loads(val.read_text())
+    for i in datos["images"]:
+        i["license"] = 4 if i["id"] > 2 else 1  # las dos primeras no admiten uso comercial
+        if i["license"] == 1:
+            (tmp_path / "coco" / "val2017" / i["file_name"]).unlink()  # y por eso ni se bajan
+    val.write_text(json.dumps(datos))
+    comun = ["--data", str(tmp_path / "coco"), "--extra", str(tmp_path / "oi")]
+    comun += ["--out", str(tmp_path / "run"), "--hours", "1", "--batch", "2", "--canvas", "64x192"]
+    comun += ["--workers", "0", "--eval-every", "100", "--no-imagenet", "--device", "cpu"]
+    comun += ["--licencias", "4,7,8"]
+
+    indice = load_index(build_parser().parse_args(comun), {4, 7, 8})
+    assert len(indice) == 4 + 3 + 1  # las cuatro de COCO, la de fútbol tres veces y la otra
+    assert load_index(build_parser().parse_args(comun), {5})[0]["id"] == "a"
+
+    # Una tanda sin tiempo guarda y sale sin medir; la siguiente termina y mide en las dos.
+    assert main([*comun, "--tanda-min", "0.000001"]) == 0
+    assert (tmp_path / "run" / "last.pt").exists()
+    assert not (tmp_path / "run" / "metrics.jsonl").exists()
+    assert main([*comun, "--max-steps", "2"]) == 0
+    linea = json.loads((tmp_path / "run" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert {"ap", "ap50", "ap_futbol", "ap50_futbol"} <= set(linea)
