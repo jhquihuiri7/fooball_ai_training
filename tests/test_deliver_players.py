@@ -144,4 +144,5 @@ def test_sin_mac_exporta_y_mide_pero_no_deja_ficha(medir, tmp_path):
     assert informe["torch_onnx_max"] < 1e-3
     assert (salida / "players-centernet-mnv4.onnx").exists()
     assert (salida / "players-centernet-mnv4.mlpackage.zip").exists()
+    assert (salida / "vista.jpg").stat().st_size > 0
     assert not (salida / "registry.yaml").exists()

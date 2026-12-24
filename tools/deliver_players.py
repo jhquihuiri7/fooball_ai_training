@@ -5,7 +5,8 @@
         --version 0.1.0 --dataset v1 --out dist
 
 `--medir` es lo que deja tools/pack_eval.py. Deja en `--out` los cuatro artefactos del ADR 0002:
-`.onnx`, `.mlpackage.zip`, el bundle dorado y la ficha v2, más `informe.json`. Las puertas:
+`.onnx`, `.mlpackage.zip`, el bundle dorado y la ficha v2, más `informe.json` y `vista.jpg`, unas
+fotos de fútbol con lo que detecta, para mirarlo. Las puertas:
 
 - ane_lint sin avisos;
 - torch y ONNX, a menos de 1e-3 en todas las fotos;
@@ -29,7 +30,13 @@ from typing import TYPE_CHECKING, Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ftrain.constants import CENTERNET_STRIDE, PLAYER_CLASSES, PLAYER_INPUT_H, PLAYER_INPUT_W
+from ftrain.constants import (
+    CENTERNET_STRIDE,
+    GATE_SCORE,
+    PLAYER_CLASSES,
+    PLAYER_INPUT_H,
+    PLAYER_INPUT_W,
+)
 from ftrain.export.ane_rules import lint, load_config, ops_from_package
 from ftrain.export.coreml import (
     build_metadata,
@@ -90,25 +97,31 @@ LICENSE = (
     "sus anotaciones CC BY 4.0. Sin rfdetr-small, SoccerNet ni T-DEED."
 )
 MEANINGS = {"heatmap": "heatmap", "size": "size", "offset": "offset"}
+SHEET_PHOTOS = 12
+SHEET_COLUMNS = 3
 
 
 def photos(
-    folder: Path, name: str
+    folder: Path, name: str, only_fullest: int = 0
 ) -> Iterator[tuple[str, int, np.ndarray, float, list[list[float]]]]:
-    """Cada foto de `<name>.json` en el lienzo de la entrada: fichero, id, RGB, escala y cajas."""
+    """Cada foto de `<name>.json` en el lienzo de la entrada: fichero, id, RGB, escala y cajas.
+    Con `only_fullest`, solo esas, las de más gente."""
     import cv2  # noqa: PLC0415 - grupo train
 
     from ftrain.players.centernet_data import letterbox  # noqa: PLC0415
 
     coco = json.loads((folder / f"{name}.json").read_text())
-    cajas: dict[int, list[list[float]]] = {}
+    cajas: dict[int, list[list[float]]] = {i["id"]: [] for i in coco["images"]}
     for a in coco["annotations"]:
         if not a["iscrowd"]:
-            cajas.setdefault(a["image_id"], []).append(a["bbox"])
-    for i in coco["images"]:
+            cajas[a["image_id"]].append(a["bbox"])
+    fotos = coco["images"]
+    if only_fullest:
+        fotos = sorted(fotos, key=lambda i: -len(cajas[i["id"]]))[:only_fullest]
+    for i in fotos:
         rgb = cv2.cvtColor(cv2.imread(str(folder / i["file_name"])), cv2.COLOR_BGR2RGB)
         lienzo, escala = letterbox(rgb, PLAYER_INPUT_H, PLAYER_INPUT_W)
-        yield i["file_name"], i["id"], lienzo, escala, cajas.get(i["id"], [])
+        yield i["file_name"], i["id"], lienzo, escala, cajas[i["id"]]
 
 
 def average_precision(folder: Path, name: str, results: list[dict[str, Any]]) -> dict[str, float]:
@@ -168,6 +181,29 @@ def measure(
     if peor_ort > TORCH_ORT_ATOL:
         fallos.append(f"torch y ONNX difieren en {peor_ort:.1e}, más de {TORCH_ORT_ATOL:.0e}")
     return informe, fallos
+
+
+def draw_sheet(folder: Path, predict: Callable[..., dict[str, np.ndarray]], out: Path) -> None:
+    """Las `SHEET_PHOTOS` fotos de fútbol con más gente, con las cajas que usaría la app."""
+    import cv2  # noqa: PLC0415 - grupo train
+    import numpy as np  # noqa: PLC0415
+
+    ancho = round(PLAYER_INPUT_H * 16 / 9)
+    celdas = []
+    for nombre, _, lienzo, _, _ in photos(folder, "futbol", SHEET_PHOTOS):
+        vista = cv2.cvtColor(lienzo[:, :ancho], cv2.COLOR_RGB2BGR)
+        for d in detections_of(nombre, predict({"image": lienzo})):
+            if d.score >= GATE_SCORE:
+                x1, y1, x2, y2 = (round(v) for v in d.box)
+                cv2.rectangle(vista, (x1, y1), (x2, y2), (60, 220, 60), 2)
+        cv2.putText(
+            vista, Path(nombre).stem, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2
+        )
+        celdas.append(vista)
+    vacia = np.zeros_like(celdas[0])
+    celdas += [vacia] * (-len(celdas) % SHEET_COLUMNS)
+    filas = [np.hstack(celdas[i : i + SHEET_COLUMNS]) for i in range(0, len(celdas), SHEET_COLUMNS)]
+    cv2.imwrite(str(out), np.vstack(filas), [cv2.IMWRITE_JPEG_QUALITY, 85])
 
 
 def _commit() -> str:
@@ -255,6 +291,7 @@ def main(argv: list[str] | None = None) -> int:
         informe, malas = measure(o.medir, motores, spec.inputs[0].name)
         informe["no_pasa"] = fallos + malas
         (o.out / "informe.json").write_text(json.dumps(informe, ensure_ascii=False, indent=2))
+        draw_sheet(o.medir, motores["torch"], o.out / "vista.jpg")
         print(json.dumps(informe, ensure_ascii=False, indent=2))
         if informe["no_pasa"]:
             return 1
