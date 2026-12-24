@@ -126,6 +126,26 @@ def test_se_mide_sobre_las_fotos_y_un_motor_que_ve_menos_no_pasa(medir):
     assert "torch y ONNX difieren en `size`" in fallo
 
 
+def test_el_caso_para_la_app_es_la_foto_donde_mas_acierta(medir, tmp_path):
+    from tools.deliver_players import write_case  # noqa: PLC0415
+
+    # En la segunda foto (gris 2) ve a la persona; en la primera, además, se inventa otra.
+    persona, fantasma = (200, 200, 40, 100), (900, 200, 40, 100)
+
+    def ve(muestra):
+        gris = int(muestra["image"][0, 0, 0])
+        return _mapas([persona] if gris == 2 else [persona, fantasma])
+
+    write_case(medir, ve, tmp_path)
+    caso = json.loads((tmp_path / "caso.json").read_text())
+    assert caso == {"foto": "futbol-2", "cajas": [[200.0, 200.0, 240.0, 300.0, 0.9]]}
+    assert (tmp_path / "caso.jpg").stat().st_size > 0
+
+    (tmp_path / "caso.json").unlink()
+    write_case(medir, lambda _: _mapas([]), tmp_path)
+    assert not (tmp_path / "caso.json").exists(), "sin aciertos no hay caso"
+
+
 @pytest.mark.skipif(sys.platform == "darwin", reason="en el Mac sí se mide Core ML")
 def test_sin_mac_exporta_y_mide_pero_no_deja_ficha(medir, tmp_path):
     pytest.importorskip("coremltools")
