@@ -170,3 +170,28 @@ def test_bash_lee_los_scripts(script):
     if shutil.which("bash") is None:
         pytest.skip("hace falta bash")
     subprocess.run(["bash", "-n", str(RAIZ / "tools" / script)], check=True)
+
+
+def test_github_solo_lee_el_bucket_y_solo_desde_una_rama_de_este_repo(lanzar):
+    r, pedido = lanzar("github")
+    assert r.returncode == 0, r.stderr
+    (puerta,) = [x for x in pedido.splitlines() if "providers create-oidc" in x]
+    assert (
+        "assertion.repository_id=='1377931320' && assertion.ref.startsWith('refs/heads/')" in puerta
+    )
+    permisos = [x for x in pedido.splitlines() if "add-iam-policy-binding" in x]
+    assert len(permisos) == 1
+    assert permisos[0].startswith(
+        "storage buckets add-iam-policy-binding gs://zero101-entrenamiento"
+    )
+    assert "--role roles/storage.objectViewer" in permisos[0]
+    assert permisos[0].endswith("attribute.repository_id/1377931320")
+
+
+def test_apartar_las_fotos_de_medir_no_pide_gpu(lanzar):
+    r, pedido = lanzar("medir", "v1")
+    assert r.returncode == 0, r.stderr
+    (deploy,) = [x for x in pedido.splitlines() if x.startswith("run jobs deploy")]
+    assert "entrenar-datos" in deploy
+    assert "|trabajo|medir|v1" in deploy
+    assert "--gpu" not in deploy

@@ -4,8 +4,10 @@
 #   export FAI_PROYECTO=zero101                        # el proyecto de Google Cloud
 #   bash tools/cloudrun.sh preparar                    # una vez: el bucket y la cuenta del trabajo
 #   bash tools/cloudrun.sh datos v1                    # baja las fotos a datos/v1, sin GPU
+#   bash tools/cloudrun.sh medir v1                    # aparta las de medir en datos/v1/medir.tar
 #   bash tools/cloudrun.sh entrenar players-v0 v1 3    # tres tandas seguidas de una hora como mucho
 #   bash tools/cloudrun.sh gasto                       # lo gastado, por lo alto
+#   bash tools/cloudrun.sh github                      # una vez: GitHub lee el bucket, sin claves
 #
 # Se lanza desde Cloud Shell, o desde donde tengas la sesión de `gcloud auth login`, con el
 # repo clonado y el commit hecho: lo que corre allí es `git archive HEAD`. No hay claves: el
@@ -28,7 +30,7 @@ morir() {
     exit 1
 }
 
-USO="uso: bash tools/cloudrun.sh preparar | datos <versión> | entrenar <nombre> <versión> <tandas> [opciones] | gasto"
+USO="uso: bash tools/cloudrun.sh preparar | github | datos <versión> | medir <versión> | entrenar <nombre> <versión> <tandas> [opciones] | gasto"
 [ $# -ge 1 ] || morir "$USO"
 ORDEN=$1
 shift
@@ -49,6 +51,7 @@ TANDA_MIN=48 # minutos de entrenamiento por tanda; arrancar y medir se llevan ot
 # L4 0,0001867 + 8 vCPU x 0,000018 + 32 GiB x 0,000002 USD por segundo. Sin GPU: 8 vCPU y 24 GiB.
 USD_HORA_GPU=1.43
 USD_HORA_CPU=0.70
+REPO_ID=1377931320 # football-ai-training en GitHub: el número no cambia aunque cambie el nombre
 
 nombre_valido() { [[ $1 =~ ^[a-z][a-z0-9-]{0,30}$ ]] || morir "«$1» no vale: minúsculas, números y guiones"; }
 
@@ -94,12 +97,26 @@ preparar)
         --member "serviceAccount:$CORREO" --role roles/storage.objectUser >/dev/null
     aviso "listo: gs://$CUBO y $CORREO, que solo puede usar ese bucket"
     ;;
-datos)
+github)
+    # GitHub Actions se identifica con su propia firma y solo desde una rama de este repo: ni
+    # claves ni una copia ajena. Puede leer el bucket del entrenamiento, y nada más.
+    gcloud iam workload-identity-pools providers create-oidc entrenamiento --project "$FAI_PROYECTO" \
+        --location global --workload-identity-pool github \
+        --issuer-uri https://token.actions.githubusercontent.com \
+        --attribute-mapping "google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+        --attribute-condition "assertion.repository_id=='$REPO_ID' && assertion.ref.startsWith('refs/heads/')"
+    NUMERO=$(gcloud projects describe "$FAI_PROYECTO" --format "value(projectNumber)")
+    gcloud storage buckets add-iam-policy-binding "gs://$CUBO" --project "$FAI_PROYECTO" \
+        --role roles/storage.objectViewer \
+        --member "principalSet://iam.googleapis.com/projects/$NUMERO/locations/global/workloadIdentityPools/github/attribute.repository_id/$REPO_ID" >/dev/null
+    aviso "listo: las ramas del repo $REPO_ID leen gs://$CUBO"
+    ;;
+datos | medir)
     [ $# -eq 1 ] || morir "$USO"
     nombre_valido "$1"
     comprobar_gasto "$USD_HORA_CPU"
     MAQUINA=(--cpu 8 --memory 24Gi --tasks 1 --task-timeout 3600s)
-    lanzar entrenar-datos datos "$1"
+    lanzar entrenar-datos "$ORDEN" "$1"
     ;;
 entrenar)
     [ $# -ge 3 ] || morir "$USO"

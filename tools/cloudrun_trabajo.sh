@@ -2,6 +2,7 @@
 # Lo que corre dentro de Cloud Run (ML-61). Lo lanza tools/cloudrun.sh, con el bucket en /cubo.
 #
 #   datos <versión>                              baja las fotos y las deja en datos/<versión>
+#   medir <versión>                              aparta las fotos de medir en datos/<versión>/medir.tar
 #   entrenar <nombre> <versión> <horas> [...]    una tanda; sigue desde salida/<nombre>/last.pt
 #
 # El disco de Cloud Run es memoria: las fotos y el entorno cuentan en los GiB del trabajo.
@@ -33,6 +34,19 @@ datos)
         coco2017/annotations/instances_val2017.json | split -b 400M -d - "$DESTINO/fotos.tar."
     (cd "$DESTINO" && sha256sum fotos.tar.* >/tmp/SHA256SUMS && cp /tmp/SHA256SUMS .)
     du -sh "$DESTINO" datasets/*
+    ;;
+medir)
+    [ ! -e "$CUBO/datos/$2/medir.tar" ] || {
+        echo "datos/$2/medir.tar ya existe" >&2
+        exit 1
+    }
+    pip install -q --disable-pip-version-check --root-user-action=ignore numpy
+    mkdir -p datasets
+    cat "$CUBO/datos/$2"/fotos.tar.* | tar -C datasets -xf -
+    python tools/pack_eval.py --licencias "$LICENCIAS" --out medir
+    tar -cf /tmp/medir.tar medir
+    cp /tmp/medir.tar "$CUBO/datos/$2/medir.tar"
+    sha256sum /tmp/medir.tar
     ;;
 entrenar)
     NOMBRE=$2 VERSION=$3 HORAS=$4
