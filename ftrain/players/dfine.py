@@ -140,7 +140,12 @@ arregló con el 17; el exportador dynamo lo ignora y clava 18, así que aquí se
 usa el clásico."""
 
 
-def export_onnx(module: Any, size: tuple[int, int], destination: Path) -> Path:
+def export_onnx(
+    module: Any,
+    size: tuple[int, int],
+    destination: Path,
+    outputs: tuple[str, ...] = ("logits", "boxes"),
+) -> Path:
     """El `.onnx` fp32, opset 17 y TODO estático. Devuelve su ruta.
 
     El exportador clásico deja los ejes de salida sin inferir (0): aquí se
@@ -157,7 +162,7 @@ def export_onnx(module: Any, size: tuple[int, int], destination: Path) -> Path:
         (torch.zeros(1, 3, alto, ancho),),
         str(destination),
         input_names=["image"],
-        output_names=["logits", "boxes"],
+        output_names=list(outputs),
         opset_version=ONNX_OPSET,
         dynamic_axes=None,
         do_constant_folding=True,

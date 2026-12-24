@@ -36,7 +36,8 @@ CHANNEL_MULTIPLE: Final = 16
 
 TAIL_GLUE: Final = frozenset({"cast", "const"})
 """Tipos que no cortan la cola aunque nadie los declare: literales y movimientos
-de bits, no cómputo. Un const fp32 FUERA de la cola sigue cayendo por su regla."""
+de bits, no cómputo. Un const fp32 FUERA de la cola sigue cayendo por su regla, salvo que
+sea un escalar."""
 
 _RECURRENT: Final = frozenset({"gru", "lstm", "rnn"})
 _CONTROL: Final = frozenset({"while_loop", "cond"})
@@ -203,7 +204,14 @@ def lint(
                     "topk/argsort/NMS solo en la cola declarada",
                 )
             )
-        if not en_cola and not preproceso and any(dtype == "fp32" for dtype in op.dtypes):
+        # Un escalar es un parámetro de otra op (el factor de un upsample), no un cálculo.
+        parametro = op.type == "const" and all(len(forma) == 0 for forma in op.shapes)
+        if (
+            not en_cola
+            and not preproceso
+            and not parametro
+            and any(dtype == "fp32" for dtype in op.dtypes)
+        ):
             violaciones.append(
                 Violation("fp32-fuera-de-cola", op.name, op.type, "op en fp32 fuera de la cola")
             )
